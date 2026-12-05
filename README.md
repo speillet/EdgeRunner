@@ -65,6 +65,7 @@ EdgeRunner/
 │   ├── common.sh                     commun : env conda, index, copie sur le NVMe
 │   ├── stage_data.sh                 copie NVMe sur un nœud, testable sans SLURM
 │   ├── setup_env.sh                  env conda des jobs (une fois, puis après chaque changement de uv.lock)
+│   ├── submit.sh                     copie du code sur le store puis sbatch (les jobs ne lisent pas /home)
 │   └── requirements.txt              versions et hashes de uv.lock pour l'env conda (généré par pre-commit)
 ├── third_party/sam_road/        [SR] submodule htcr/sam_road, figé, jamais modifié
 │   ├── model.py                      réseau SAMRoad, losses, métriques, optimiseur      → utilisé
@@ -172,7 +173,7 @@ Les distances sont écrites en mètres et converties par `${px:m,${gsd}}`. Passe
 | `just smoke data_root=/data` | overlays PNG, stats des labels, débit (`outputs/smoke`) |
 | `just index <cog_dir> <out>` | index des COG avec les folds de road_graph_extractor |
 | `just cv-report <dossier>` | tableau de la validation croisée : une ligne par fold, moyenne, écart-type |
-| `just cluster [smoke\|dev\|train] [clé=valeur…]` | job SLURM `sbatch/<mode>.slurm` : données lues dans `$DS`, le store partagé (voir § Cluster) |
+| `just cluster [smoke\|dev\|train\|cv] [clé=valeur…]` | `sbatch/submit.sh` : copie du code sur le store, puis job SLURM `sbatch/<mode>.slurm` ; données lues dans `$DS` (voir § Cluster) |
 
 Sur une carte de 12 Go, 1024 px ne passe qu'en batch 1 (sinon `gsd=0.8 patch_size=512`).
 
@@ -195,20 +196,20 @@ effectifs de sa documentation (259 dalles, 54 zones, 37 296 fenêtres).
 
 ## Cluster
 
-Les jobs SLURM ne voient pas `/home` : le dépôt et l'environnement vont sur le store. Une fois,
-puis après chaque changement de `uv.lock` :
+Les jobs SLURM ne lisent pas `/home`, et git ne peut pas écrire sur le store (CIFS : `chmod`
+refusé). Le clone reste donc dans `/home` ; l'env conda et une copie du code vont sur le store.
+Une fois, puis après chaque changement de `uv.lock` :
 
 ```bash
-cd /mnt/stores/store-DAI/tmp/speillet
-git clone https://github.com/speillet/EdgeRunner.git && cd EdgeRunner
-bash sbatch/setup_env.sh   # env conda, sous-modules sam_road, dossier des journaux SLURM
+cd ~/EdgeRunner && git pull
+bash sbatch/setup_env.sh   # env conda sur le store, sous-modules sam_road
 ```
 
 `setup_env.sh` crée l'env conda `/mnt/stores/store-DAI/tmp/speillet/envs/edgerunner` (autre
-chemin : `CONDA_ENV=…`, à exporter aussi avant `sbatch`) : Python 3.12 de conda-forge, puis
+chemin : `CONDA_ENV=…`, à exporter aussi avant la soumission) : Python 3.12 de conda-forge, puis
 exactement les versions et hashes de `uv.lock` (`sbatch/requirements.txt`, régénéré par le hook
-pre-commit) et `edgerunner` en mode éditable. Les jobs utilisent son Python et le code du dépôt
-soumis ; ils refusent un env construit depuis un autre `requirements.txt`. Entraînement interactif
+pre-commit) et `edgerunner` en mode éditable. Les jobs utilisent son Python et le code de la copie
+soumise ; ils refusent un env construit depuis un autre `requirements.txt`. Entraînement interactif
 sur un nœud GPU, avec la copie NVMe laissée par un job sur ce nœud (ou tout `data_root` au format
 ci-dessus) :
 
@@ -218,30 +219,33 @@ python -m edgerunner.train data_root=/var/nvme/$USER/edgerunner \
   sam_ckpt=/var/nvme/$USER/edgerunner/sam_vit_b_01ec64.pth
 ```
 
-Jobs : `sbatch sbatch/<mode>.slurm [clé=valeur…]`, ou `just cluster <mode>` si `just` est installé.
+Jobs : `bash sbatch/submit.sh <mode> [clé=valeur…]` (ou `just cluster <mode>`) copie le clone,
+`.git` compris mais sans les fichiers ignorés, dans `/mnt/stores/store-DAI/tmp/speillet/EdgeRunner`
+(autre chemin : `CODE=…`), puis lance `sbatch sbatch/<mode>.slurm` depuis cette copie. Les
+variables de `.env` passent au job par son environnement ; le fichier n'est pas copié. Un job lit
+la copie à son démarrage : soumettre un autre code modifie aussi les jobs encore en attente.
 
 ```bash
-just cluster smoke     # CPU : overlays + débit depuis le NVMe ($OUT/smoke)
-just cluster dev       # 2 batchs par GPU en DDP 3 × A40 : valide l'enchaînement
-just cluster train     # entraînement complet, 48 h max
-just cluster train ckpt_path=$DS/runs/samroad_<job>/ckpt/last.ckpt   # reprise
-just cluster cv        # validation croisée : 5 entraînements, 2 à la fois
+bash sbatch/submit.sh smoke     # CPU : overlays + débit depuis le NVMe ($OUT/smoke)
+bash sbatch/submit.sh dev       # 2 batchs par GPU en DDP 3 × A40 : valide l'enchaînement
+bash sbatch/submit.sh train     # entraînement complet, 48 h max
+bash sbatch/submit.sh train ckpt_path=$DS/runs/samroad_<job>/ckpt/last.ckpt   # reprise
+bash sbatch/submit.sh cv        # validation croisée : 5 entraînements, 2 à la fois
 ```
 
 Chaque job lit `DS=/mnt/stores/store-DAI/pocs/datasets/road_graph_extractor` (modifiable par
 variable d'environnement), prend l'index officiel s'il existe dans `$DS/index`, sinon le
 reconstruit dans le dossier du run, copie les COG des folds 0–4 sur le NVMe du nœud (copie
 incrémentale, longue la première fois) et écrit tout dans `$DS/runs/samroad_<job>`. Journal SLURM :
-`/mnt/stores/store-DAI/tmp/speillet/logs/<job>_<id>.out` ; ce dossier doit exister avant `sbatch`
-(`setup_env.sh` et `just cluster` le créent). ClearML est activé par défaut (`CLEARML=0`
-pour le couper).
+`/mnt/stores/store-DAI/tmp/speillet/logs/<job>_<id>.out` (créé par `submit.sh` avant `sbatch`).
+ClearML est activé par défaut (`CLEARML=0` pour le couper).
 
 **Validation croisée** (`cv.slurm`) : la tâche k s'entraîne sur les 4 autres folds de 0–4 et se
 valide sur le fold k ; le fold `test` n'est jamais utilisé. Chaque fold écrit
 `$DS/runs/samroad_<id>/fold<k>/` avec son `metrics.json` (meilleur checkpoint évalué sur le fold
 k), et `cv_summary.csv` (une ligne par fold, moyenne, écart-type) est mis à jour à chaque fold
-terminé. Reprendre un fold coupé à 48 h dans son dossier :
-`OUT=…/samroad_<id> sbatch --array=<k> sbatch/cv.slurm ckpt_path=…/samroad_<id>/fold<k>/ckpt/last.ckpt`.
+terminé. Reprendre un fold coupé à 48 h dans son dossier (`SBATCH_ARRAY_INX` = `--array`) :
+`OUT=…/samroad_<id> SBATCH_ARRAY_INX=<k> bash sbatch/submit.sh cv ckpt_path=…/samroad_<id>/fold<k>/ckpt/last.ckpt`.
 `just toy` génère la même arborescence avec des dalles factices.
 
 ## Sorties d'un run

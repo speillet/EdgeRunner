@@ -1,6 +1,6 @@
 #!/bin/bash
 # Dataset check on the cluster (CPU only): label overlays, stats and throughput from the NVMe.
-#   just cluster smoke [--n 64] [hydra overrides...]     (= sbatch sbatch/smoke.slurm ...)
+#   bash sbatch/submit.sh smoke [--n 64] [hydra overrides...]  (= just cluster smoke ...)
 # Overlays in $OUT/smoke. Env variables: see sbatch/common.sh. The first job on a node also
 # copies the COGs.
 #SBATCH --job-name=samroad-smoke

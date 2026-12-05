@@ -1,6 +1,6 @@
 #!/bin/bash
 # Pipeline check on the cluster: same setup as train.slurm, 2 train + val batches per GPU.
-#   just cluster dev [hydra overrides...]        (= sbatch sbatch/dev.slurm ...)
+#   bash sbatch/submit.sh dev [hydra overrides...]    (= just cluster dev ...)
 # Env variables: see sbatch/common.sh. The first job on a node also copies the COGs.
 #SBATCH --job-name=samroad-dev
 #SBATCH --partition=jz,jz-nvme

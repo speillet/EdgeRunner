@@ -1,7 +1,7 @@
 #!/bin/bash
 # Full SAM-Road training on the internal cluster: 1 node x 3 A40 (DDP), data copied to its NVMe.
-#   just cluster train [hydra overrides...]      (= sbatch sbatch/train.slurm ...)
-#   resume: just cluster train ckpt_path=$DS/runs/samroad_<job>/ckpt/last.ckpt
+#   bash sbatch/submit.sh train [hydra overrides...]  (= just cluster train ...)
+#   resume: bash sbatch/submit.sh train ckpt_path=$DS/runs/samroad_<job>/ckpt/last.ckpt
 # Env variables: see sbatch/common.sh.
 #SBATCH --job-name=samroad-train
 #SBATCH --partition=jz,jz-nvme

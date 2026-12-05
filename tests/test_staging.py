@@ -70,3 +70,19 @@ def test_jobs_refuse_a_conda_env_built_from_other_pins(tmp_path: Path, stale: bo
     assert result.returncode == 1, result.stderr
     assert ("missing or stale: bash sbatch/setup_env.sh" in result.stdout) == stale
     assert ("checkpoints/sam_vit_b_01ec64.pth" in result.stdout) != stale
+
+
+def test_submit_refuses_to_sync_into_a_foreign_directory(tmp_path: Path) -> None:
+    repo = Path(__file__).resolve().parents[1]
+    foreign = tmp_path / "store"
+    foreign.mkdir()
+    (foreign / "keep.txt").write_text("precious")
+    result = subprocess.run(
+        ["bash", str(repo / "sbatch/submit.sh"), "dev"],
+        env={**os.environ, "CODE": str(foreign)},
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 1
+    assert "not a copy of EdgeRunner" in result.stderr
+    assert [p.name for p in foreign.iterdir()] == ["keep.txt"]

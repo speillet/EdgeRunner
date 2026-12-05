@@ -60,7 +60,7 @@ index *args:
 cv-report *args:
     uv run python -m edgerunner.cv {{args}}
 
-# SLURM job on the internal cluster, mode = smoke | dev | train | cv (sbatch/<mode>.slurm)
+# SLURM job on the internal cluster, mode = smoke | dev | train | cv: copy of the code on the store,
+# then sbatch sbatch/<mode>.slurm from that copy
 cluster mode="train" *args:
-    mkdir -p logs /mnt/stores/store-DAI/tmp/speillet/logs
-    sbatch sbatch/{{mode}}.slurm {{args}}
+    bash sbatch/submit.sh {{mode}} {{args}}
