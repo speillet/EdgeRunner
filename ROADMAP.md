@@ -156,7 +156,8 @@ just toy && just dev         # exit 0
   patches (0.4 m, 1024 px, batch 1 sur A2000) sans erreur, val_loss 0.092 → 0.071. Ces 6 dalles
   sont toutes dans le fold `test` de road_graph_extractor : chiffres de mise au point seulement.
 - **Étapes** :
-  1. Cloner EdgeRunner sur le cluster, initialiser le submodule (commandes du README).
+  1. Cloner EdgeRunner sous `/mnt/stores` (les jobs ne voient pas `/home`), puis
+     `bash sbatch/setup_env.sh` (env conda, sous-modules, dossier des journaux ; voir README).
   2. `just cluster smoke` (1 nœud : copie NVMe puis `edgerunner.smoke`,
      overlays dans `$OUT/smoke`).
   3. Vérifier que `read_roads` lit le GeoParquet réel (écrit par DuckDB 1.5) : type de la colonne
@@ -257,6 +258,10 @@ just toy && just dev         # exit 0
   `self.hparams` après coup, sinon `load_from_checkpoint` reçoit un argument inconnu.
 - Proxy du cluster : ClearML a besoin de ses hôtes dans `no_proxy` ; NCCL a besoin de
   `NCCL_IB_DISABLE=1` et `NCCL_SOCKET_IFNAME=bond0` (déjà dans le sbatch).
+- Cluster (2026-12-05) : un job soumis depuis `/home/SPeillet/EdgeRunner` échoue avant toute sortie
+  (`common.sh: No such file or directory`, code 127) : dépôt, env et journaux vont sur
+  `/mnt/stores`. Le cache uv imposé (`/envs/uv/cache`) n'est pas inscriptible : les jobs utilisent
+  l'env conda de `sbatch/setup_env.sh`, pas `uv sync`.
 
 ## 7. Journal (ajouter en bas, ne pas réécrire)
 
@@ -270,3 +275,4 @@ just toy && just dev         # exit 0
 | 2026-10-29 | Modularisation | Codex | Losses indépendantes de SAM/Lightning, lecture/cache raster et sampling séparés, visibilité/collate typés, RNG amont isolé et script NVMe extrait. 52 tests CPU dont 12 unitaires sans dataset/checkpoint ; Ruff, formatage, Pyright et syntaxe Bash validés. SLURM non exécuté. |
 | 2026-10-29 | CP6d | Claude (Opus) | Folds de road_graph_extractor reconstruits (259 dalles, 54 zones, 37 296 fenêtres, `eval_fold0` vérifié) dans `edgerunner.data.index` ; un `.slurm` par job sur 1 nœud × 3 A40 ; jobs simulés hors SLURM. Run local de nuit sur 190 dalles arrêté (il utilisait des folds provisoires incluant le fold `test`). |
 | 2026-10-29 | CP6e | Claude (Opus) | Validation croisée 5 folds en job array (2 à la fois, 1 nœud × 3 A40 par fold), score par fold (`metrics.json`) et synthèse `cv_summary.csv` ; simulée sur le toy, jamais soumise au vrai SLURM. |
+| 2026-12-05 | Cluster | Copilot (Claude Opus) | Jobs soumis depuis `/home` en échec (code 127, home invisible des jobs). Env conda des jobs : `sbatch/setup_env.sh` (Python 3.12 conda-forge + versions et hashes de uv.lock via `sbatch/requirements.txt`, tenu à jour par un hook pre-commit) ; `common.sh` sans `uv sync`, refuse un env périmé, neutralise PROJ/GDAL hérités (CRS des COG dégradé sinon). Env créé en local (18 min) ; `dev.slurm` simulé hors SLURM sur GPU 4 Go : code 0 ; 58 tests. Pas encore soumis au vrai SLURM. |

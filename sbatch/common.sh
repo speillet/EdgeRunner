@@ -1,14 +1,15 @@
 #!/bin/bash
 # Sourced by the .slurm jobs: environment, index, copy of the data to each node's NVMe.
-# Env: DS (store with cog/, bdtopo/, checkpoints/), NVME, OUT (default $DS/runs/samroad_<job>,
-# + /fold<k> for the task k of an array),
+# Env: DS (store with cog/, bdtopo/, checkpoints/), CONDA_ENV (env made by sbatch/setup_env.sh),
+# NVME, OUT (default $DS/runs/samroad_<job>, + /fold<k> for the task k of an array),
 # INDEX_DIR (default $DS/index if present, else rebuilt in $OUT/index by edgerunner.data.index),
 # FOLDS (folds whose COGs are copied), CLEARML (1/0, keys CLEARML_* in .env), RUN_NAME.
-# Leaves PY (venv python), ARGS (Hydra overrides for the NVMe copy) and run_train.
+# Leaves PY (python of the conda env), ARGS (Hydra overrides for the NVMe copy) and run_train.
 set -euo pipefail
 cd "$SLURM_SUBMIT_DIR"
 if [ -f .env ]; then set -a; source .env; set +a; fi
 DS=${DS:-/mnt/stores/store-DAI/pocs/datasets/road_graph_extractor}
+CONDA_ENV=${CONDA_ENV:-/mnt/stores/store-DAI/tmp/speillet/envs/edgerunner}
 NVME=${NVME:-/var/nvme/$USER/edgerunner}
 OUT=${OUT:-$DS/runs/samroad_${SLURM_ARRAY_JOB_ID:-$SLURM_JOB_ID}}
 RUN_NAME=${RUN_NAME:-samroad}
@@ -28,8 +29,14 @@ if [ "$CLEARML" = 1 ]; then
   export no_proxy="$hosts${no_proxy:+,$no_proxy}" NO_PROXY="$hosts${NO_PROXY:+,$NO_PROXY}"
 fi
 
-uv sync --locked --extra clearml --inexact  # fails if uv.lock is stale: same versions on every node
-PY=$PWD/.venv/bin/python  # ranks call the venv directly: no concurrent uv runs
+PY=$CONDA_ENV/bin/python  # ranks call the env directly: no activation
+# same versions on every node: the env must come from this checkout's sbatch/requirements.txt
+cmp -s sbatch/requirements.txt "$CONDA_ENV/edgerunner-requirements.txt" || {
+  echo "conda env $CONDA_ENV missing or stale: bash sbatch/setup_env.sh"; exit 1; }
+export PYTHONPATH=$PWD/src${PYTHONPATH:+:$PYTHONPATH}  # code of the submitted checkout
+# rasterio / pyproj wheels ship their own GDAL and PROJ: data paths inherited from another conda
+# env active at submission (sbatch exports it) break them
+unset PROJ_DATA PROJ_LIB GDAL_DATA GDAL_DRIVER_PATH
 [ -f "$DS/checkpoints/$CKPT" ] || {
   echo "missing $DS/checkpoints/$CKPT: https://dl.fbaipublicfiles.com/segment_anything/$CKPT"
   exit 1; }

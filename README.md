@@ -34,7 +34,7 @@ EdgeRunner/
 ├── Justfile                     [ER] une recette par action : setup, toy, test, fmt, dev, train, smoke, index, cv-report, cluster
 ├── pyproject.toml / uv.lock     [ER] paquet `edgerunner`, dépendances figées (uv), config ruff et pyright
 ├── .python-version              [ER] Python 3.12, le même partout (local, cluster, CI)
-├── .pre-commit-config.yaml      [ER] hooks avant chaque commit (ruff, format, YAML, gros fichiers)
+├── .pre-commit-config.yaml      [ER] hooks avant chaque commit (ruff, format, YAML, gros fichiers, export de uv.lock)
 ├── .github/workflows/ci.yml     [ER] CI : `just test` + hooks à chaque push et PR
 ├── configs/
 │   └── train.yaml               [ER] LA config (data_root, gsd, patch, data, model, trainer)
@@ -62,8 +62,10 @@ EdgeRunner/
 ├── sbatch/                      [ER] jobs SLURM du cluster interne (1 nœud × 3 A40)
 │   ├── smoke.slurm / dev.slurm / train.slurm   un fichier par job, lisible seul
 │   ├── cv.slurm                      validation croisée 5 folds (job array, 2 folds à la fois)
-│   ├── common.sh                     commun : environnement, index, copie sur le NVMe
-│   └── stage_data.sh                 copie NVMe sur un nœud, testable sans SLURM
+│   ├── common.sh                     commun : env conda, index, copie sur le NVMe
+│   ├── stage_data.sh                 copie NVMe sur un nœud, testable sans SLURM
+│   ├── setup_env.sh                  env conda des jobs (une fois, puis après chaque changement de uv.lock)
+│   └── requirements.txt              versions et hashes de uv.lock pour l'env conda (généré par pre-commit)
 ├── third_party/sam_road/        [SR] submodule htcr/sam_road, figé, jamais modifié
 │   ├── model.py                      réseau SAMRoad, losses, métriques, optimiseur      → utilisé
 │   ├── dataset.py                    GraphLabelGenerator (cibles topo) ; SatMapDataset  → en partie
@@ -193,6 +195,31 @@ effectifs de sa documentation (259 dalles, 54 zones, 37 296 fenêtres).
 
 ## Cluster
 
+Les jobs SLURM ne voient pas `/home` : le dépôt et l'environnement vont sur le store. Une fois,
+puis après chaque changement de `uv.lock` :
+
+```bash
+cd /mnt/stores/store-DAI/tmp/speillet
+git clone https://github.com/speillet/EdgeRunner.git && cd EdgeRunner
+bash sbatch/setup_env.sh   # env conda, sous-modules sam_road, dossier des journaux SLURM
+```
+
+`setup_env.sh` crée l'env conda `/mnt/stores/store-DAI/tmp/speillet/envs/edgerunner` (autre
+chemin : `CONDA_ENV=…`, à exporter aussi avant `sbatch`) : Python 3.12 de conda-forge, puis
+exactement les versions et hashes de `uv.lock` (`sbatch/requirements.txt`, régénéré par le hook
+pre-commit) et `edgerunner` en mode éditable. Les jobs utilisent son Python et le code du dépôt
+soumis ; ils refusent un env construit depuis un autre `requirements.txt`. Entraînement interactif
+sur un nœud GPU, avec la copie NVMe laissée par un job sur ce nœud (ou tout `data_root` au format
+ci-dessus) :
+
+```bash
+conda activate /mnt/stores/store-DAI/tmp/speillet/envs/edgerunner
+python -m edgerunner.train data_root=/var/nvme/$USER/edgerunner \
+  sam_ckpt=/var/nvme/$USER/edgerunner/sam_vit_b_01ec64.pth
+```
+
+Jobs : `sbatch sbatch/<mode>.slurm [clé=valeur…]`, ou `just cluster <mode>` si `just` est installé.
+
 ```bash
 just cluster smoke     # CPU : overlays + débit depuis le NVMe ($OUT/smoke)
 just cluster dev       # 2 batchs par GPU en DDP 3 × A40 : valide l'enchaînement
@@ -205,9 +232,8 @@ Chaque job lit `DS=/mnt/stores/store-DAI/pocs/datasets/road_graph_extractor` (mo
 variable d'environnement), prend l'index officiel s'il existe dans `$DS/index`, sinon le
 reconstruit dans le dossier du run, copie les COG des folds 0–4 sur le NVMe du nœud (copie
 incrémentale, longue la première fois) et écrit tout dans `$DS/runs/samroad_<job>`. Journal SLURM :
-`/mnt/stores/store-DAI/tmp/speillet/logs/<job>_<id>.out`. `just cluster` crée ce dossier avant
-la soumission ; pour un appel direct à `sbatch`, le créer au préalable et vérifier qu'il est
-accessible en écriture depuis les nœuds de calcul. ClearML est activé par défaut (`CLEARML=0`
+`/mnt/stores/store-DAI/tmp/speillet/logs/<job>_<id>.out` ; ce dossier doit exister avant `sbatch`
+(`setup_env.sh` et `just cluster` le créent). ClearML est activé par défaut (`CLEARML=0`
 pour le couper).
 
 **Validation croisée** (`cv.slurm`) : la tâche k s'entraîne sur les 4 autres folds de 0–4 et se
@@ -266,7 +292,8 @@ une reprise de checkpoint conserve les poids, mais ne reproduit pas leur ancienn
   vérifient le code. Pour tout repasser : `uv run pre-commit run --all-files`.
 - **À chaque push / PR** : la CI GitHub rejoue `just test` et les hooks (badge en haut).
 - **Typage** : pyright en mode standard sur `src/`.
-- **Environnement reproductible** : Python 3.12 (`.python-version`), `uv sync --locked` partout,
+- **Environnement reproductible** : Python 3.12 (`.python-version`), `uv sync --locked` en local
+  et en CI, env conda aux mêmes versions et hashes sur le cluster (`sbatch/requirements.txt`),
   torch en build CUDA 12.6 (compatible avec le driver des A40 ; CUDA 13 exigerait un driver ≥ 580).
 - **Secrets** : `.env` et `clearml.conf` sont ignorés par git (le dépôt est public).
 
