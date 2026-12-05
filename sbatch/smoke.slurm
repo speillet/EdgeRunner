@@ -10,7 +10,7 @@
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=64G
 #SBATCH --time=04:00:00
-#SBATCH --output=logs/%x_%j.out
+#SBATCH --output=/mnt/stores/store-DAI/tmp/speillet/logs/%x_%j.out
 
 CLEARML=0
 source "$SLURM_SUBMIT_DIR/sbatch/common.sh"

@@ -16,7 +16,7 @@
 #SBATCH --cpus-per-task=12
 #SBATCH --mem=400G
 #SBATCH --time=48:00:00
-#SBATCH --output=logs/%x_%A_%a.out
+#SBATCH --output=/mnt/stores/store-DAI/tmp/speillet/logs/%x_%A_%a.out
 
 source "$SLURM_SUBMIT_DIR/sbatch/common.sh"
 K=$SLURM_ARRAY_TASK_ID

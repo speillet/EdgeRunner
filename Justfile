@@ -62,5 +62,5 @@ cv-report *args:
 
 # SLURM job on the internal cluster, mode = smoke | dev | train | cv (sbatch/<mode>.slurm)
 cluster mode="train" *args:
-    mkdir -p logs
+    mkdir -p logs /mnt/stores/store-DAI/tmp/speillet/logs
     sbatch sbatch/{{mode}}.slurm {{args}}

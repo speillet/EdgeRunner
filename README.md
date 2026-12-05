@@ -204,8 +204,11 @@ just cluster cv        # validation croisée : 5 entraînements, 2 à la fois
 Chaque job lit `DS=/mnt/stores/store-DAI/pocs/datasets/road_graph_extractor` (modifiable par
 variable d'environnement), prend l'index officiel s'il existe dans `$DS/index`, sinon le
 reconstruit dans le dossier du run, copie les COG des folds 0–4 sur le NVMe du nœud (copie
-incrémentale, longue la première fois) et écrit tout dans `$DS/runs/samroad_<job>`. Journal :
-`logs/<job>_<id>.out` ; ClearML actif si `CLEARML_*` est dans `.env` (`CLEARML=0` pour couper).
+incrémentale, longue la première fois) et écrit tout dans `$DS/runs/samroad_<job>`. Journal SLURM :
+`/mnt/stores/store-DAI/tmp/speillet/logs/<job>_<id>.out`. `just cluster` crée ce dossier avant
+la soumission ; pour un appel direct à `sbatch`, le créer au préalable et vérifier qu'il est
+accessible en écriture depuis les nœuds de calcul. ClearML est activé par défaut (`CLEARML=0`
+pour le couper).
 
 **Validation croisée** (`cv.slurm`) : la tâche k s'entraîne sur les 4 autres folds de 0–4 et se
 valide sur le fold k ; le fold `test` n'est jamais utilisé. Chaque fold écrit
