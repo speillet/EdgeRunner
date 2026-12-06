@@ -21,8 +21,8 @@ from torch.utils.data import DataLoader, Dataset
 
 from .. import px
 from .batch import collate as collate
-from .labels import LabelConfig, render_window, topo_labels
-from .raster import RasterReader
+from .labels import LabelConfig, centreline, render_window, topo_labels
+from .raster import RasterReader, patch_transform
 from .roads import Roads, read_roads
 from .sampling import eval_grid, random_window
 from .transforms import visible_pairs
@@ -206,6 +206,31 @@ class IGNSamRoadDataset(Dataset[Sample]):
             "col_off": c,
             "rot": rot,
         }
+
+
+class EvalPatches(Dataset[tuple[Sample, dict[str, Any]]]):
+    """Eval items of `ds` (mode="eval") with what scoring and export need (edgerunner.evaluate):
+    the BD TOPO centreline of the patch (uint8, 1 px wide) and its pixel → L93 transform."""
+
+    def __init__(self, ds: IGNSamRoadDataset):
+        assert ds.mode == "eval"
+        self.ds = ds
+
+    def __len__(self) -> int:
+        return len(self.ds)
+
+    def __getitem__(self, idx: int) -> tuple[Sample, dict[str, Any]]:
+        ds = self.ds
+        item = ds[idx]
+        tile = ds.tile(item["tile_id"])
+        src = ds.rasters.open(tile.uri)
+        tf = patch_transform(src, item["row_off"], item["col_off"], ds.native, ds.patch)
+        lab = render_window(ds._tile_roads(tile), ~tf, ds.patch, ds.gsd, ds.labels)
+        return item, {"centreline": centreline(lab, ds.patch), "transform": tf}
+
+
+def collate_eval(items: list[tuple[Sample, dict[str, Any]]]) -> tuple[Any, list[dict[str, Any]]]:
+    return collate([s for s, _ in items]), [e for _, e in items]
 
 
 def make_loaders(

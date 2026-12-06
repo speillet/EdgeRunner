@@ -30,6 +30,14 @@ def window(row: int, col: int, side: int) -> Window:
     return Window.from_slices((row, row + side), (col, col + side))
 
 
+def patch_transform(src: Any, row: int, col: int, side: int, output_size: int) -> Affine:
+    """Pixel → coordonnées projetées du patch `output_size`² lu sur la fenêtre `side`² en (row, col)
+    (même convention que `read_patch`)."""
+    return window_transform(window(row, col, side), src.transform) @ Affine.scale(
+        side / output_size
+    )
+
+
 def read_patch(src: Any, row: int, col: int, side: int, output_size: int) -> RasterPatch:
     """Lit un handle rasterio ; utilisable avec un MemoryFile, sans index ni routes."""
     win = window(row, col, side)
@@ -45,7 +53,7 @@ def read_patch(src: Any, row: int, col: int, side: int, output_size: int) -> Ras
         )
         > 0
     )
-    transform = window_transform(win, src.transform) @ Affine.scale(side / output_size)
+    transform = patch_transform(src, row, col, side, output_size)
     return RasterPatch(np.moveaxis(rgb, 0, -1), pixel_valid, transform)
 
 

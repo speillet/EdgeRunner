@@ -205,7 +205,8 @@ just toy && just dev         # exit 0
 - GT : graphe BD TOPO (mêmes filtres que `read_roads`) ; test externe = annotations
   `$DS/annotations` (polygones + `route_graph_skel` / `route_graph_snap`), fichiers seulement.
 - Outils : `third_party/sam_road/*_metrics` (APLS en Go, TOPO en Python) ou APLS en Python pur.
-  **Choix à débattre avec l'utilisateur.**
+  **Choix à débattre avec l'utilisateur.** Déjà là (2026-12-06, `edgerunner.evaluate`) : précision /
+  rappel du graphe à 5 m de la BD TOPO par patch, rapport HTML et GeoPackage ; APLS / TOPO restent à faire.
 
 ### CP11 — Tirage pondéré par densité de routes (ablation)
 - Poids = `valid_frac × (ε + densité)`, densité en km de route par km² et par dalle, précalculée par
@@ -280,3 +281,4 @@ just toy && just dev         # exit 0
 | 2026-10-29 | CP6e | Claude (Opus) | Validation croisée 5 folds en job array (2 à la fois, 1 nœud × 3 A40 par fold), score par fold (`metrics.json`) et synthèse `cv_summary.csv` ; simulée sur le toy, jamais soumise au vrai SLURM. |
 | 2026-12-05 | Cluster | Copilot (Claude Opus) | Jobs soumis depuis `/home` en échec (code 127, home invisible des jobs). Env conda des jobs : `sbatch/setup_env.sh` (Python 3.12 conda-forge + versions et hashes de uv.lock via `sbatch/requirements.txt`, tenu à jour par un hook pre-commit) ; `common.sh` sans `uv sync`, refuse un env périmé, neutralise PROJ/GDAL hérités (CRS des COG dégradé sinon). Env créé en local (18 min) ; `dev.slurm` simulé hors SLURM sur GPU 4 Go : code 0 ; 58 tests. Pas encore soumis au vrai SLURM. |
 | 2026-12-05 | Cluster | Copilot (Claude Opus) | `setup_env.sh` sur le vrai cluster : env conda créé sur le store, pip en échec (`chmod` EPERM sur CIFS) ; `git clone` sur le store échouerait de même. Reproduit en local (chmod/utime refusés par `LD_PRELOAD`) : pip corrigé (EPERM ignoré, métadonnées complètes), `sbatch/submit.sh` (rsync du clone `/home` vers le store, `.git` gardé pour la provenance, `.env` non copié mais exporté, garde contre `--delete` hors copie) testé de bout en bout avec un faux `sbatch` ; 59 tests. |
+| 2026-12-06 | Évaluation | Copilot (Claude Opus) | `edgerunner.evaluate` (`just evaluate`, `sbatch/eval.slurm`) : checkpoint chargé sans les poids SAM du nœud d'entraînement, graphe par patch (`models/inference.py`, réécriture de `infer_one_img`), scores du graphe à tolérance, des masques et de TopoNet (`metrics.py`), report.html + figures + GeoPackage L93 (`report.py`). Revalidation finale du meilleur checkpoint retirée de TensorBoard (fausse chute des courbes). Toy (256 px, 0.8 m, 4 époques en local) : IoU route 0.678 et topo F1 0.872 identiques à la validation Lightning, graphe F1 0.933 ; sommets géoréférencés à ±1 px des routes peintes ; 72 tests, pyright 0 erreur ; `eval.slurm` simulé hors SLURM. |

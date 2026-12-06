@@ -8,7 +8,13 @@ import pytest
 import shapely
 from affine import Affine
 
-from edgerunner.data.labels import LabelConfig, WindowGraphLabeler, render_window, topo_labels
+from edgerunner.data.labels import (
+    LabelConfig,
+    WindowGraphLabeler,
+    centreline,
+    render_window,
+    topo_labels,
+)
 from edgerunner.data.roads import Roads
 
 pytestmark = pytest.mark.integration
@@ -46,6 +52,14 @@ def test_t_junction_keypoints_and_border() -> None:
     assert kp[:, :20].max() == 0 and kp[236:, :].max() == 0  # roads leaving: no fake endpoint
     m = lab.margin
     assert m == 160 and len(lab.graph[(128 + m, 100 + m)]) == 3
+
+
+def test_centreline_is_the_graph_1_px_wide_inside_the_road_mask() -> None:
+    lab = render_window(T_JUNCTION, INV, P, GSD, CFG)
+    line = centreline(lab, P)
+    assert line[128, :201].all() and line[128:, 100].all()
+    assert line.sum() == 201 + 127  # the two branches, junction counted once
+    assert not (line & ~lab.road_mask.astype(bool)).any()
 
 
 def test_road_mask_is_3_m_wide() -> None:

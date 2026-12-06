@@ -92,7 +92,9 @@ def main(cfg: DictConfig) -> None:
         task.connect(plain(cfg), name="hydra")
     trainer.fit(model, train_dl, val_dl, ckpt_path=cfg.ckpt_path)
     if ckpt.best_model_path:  # none under fast_dev_run
-        # score of the run (one fold of the cross-validation): best checkpoint on the val folds
+        # score of the run (one fold of the cross-validation): best checkpoint on the val folds.
+        # Not logged: it would end the validation curves with a point of another checkpoint.
+        trainer.loggers = []
         (metrics,) = trainer.validate(model, val_dl, ckpt_path="best", verbose=False)
         if trainer.is_global_zero:
             folds = [str(f) for f in cfg.data.val_folds]

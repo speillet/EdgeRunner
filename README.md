@@ -54,14 +54,19 @@ EdgeRunner/
 │   │   └── toy.py                    générateur de données synthétiques au format réel
 │   ├── models/
 │   │   ├── losses.py                 losses sur tenseurs, sans SAM ni Lightning
-│   │   └── sam_road.py               SAMRoadModule : LightningModule hérité de SAMRoad
+│   │   ├── sam_road.py               SAMRoadModule : LightningModule hérité de SAMRoad
+│   │   └── inference.py              checkpoint → masques puis graphe (nœuds + arêtes TopoNet) d'un patch
 │   ├── train.py                      point d'entrée Hydra (loaders, modèle, Trainer, provenance, ClearML)
+│   ├── evaluate.py                   rapport d'évaluation d'un run (just evaluate)
+│   ├── metrics.py                    scores du graphe (tolérance), des masques et de la topologie
+│   ├── report.py                     figures des patches, courbes et report.html
 │   ├── smoke.py                      overlays PNG, stats des labels, débit du DataLoader
 │   └── cv.py                         synthèse de la validation croisée (moyenne, écart-type)
 ├── tests/                       [ER] tests CPU sur le jeu synthétique (pytest)
 ├── sbatch/                      [ER] jobs SLURM du cluster interne (1 nœud × 3 A40)
 │   ├── smoke.slurm / dev.slurm / train.slurm   un fichier par job, lisible seul
 │   ├── cv.slurm                      validation croisée 5 folds (job array, 2 folds à la fois)
+│   ├── eval.slurm                    rapport d'évaluation d'un run (1 GPU)
 │   ├── common.sh                     commun : env conda, index, copie sur le NVMe
 │   ├── stage_data.sh                 copie NVMe sur un nœud, testable sans SLURM
 │   ├── setup_env.sh                  env conda des jobs (une fois, puis après chaque changement de uv.lock)
@@ -155,6 +160,7 @@ Un seul fichier, [configs/train.yaml](configs/train.yaml). Toute clé se surchar
 | `model.*` | clés amont | config SAM-Road (LR, nombre d'échantillons topo…) ; rayons en `${px:…}` |
 | `trainer.*` | 1 GPU, 16-mixed | arguments de `lightning.Trainer` (`fast_dev_run`, `strategy`…) |
 | `clearml` | false | `true` : tâche ClearML qui reprend les logs TensorBoard |
+| `eval.*` | seuils 0.5, tolérance 5 m | évaluation (`just evaluate`) : seuils, tolérance du graphe, nombre de figures |
 
 Les distances sont écrites en mètres et converties par `${px:m,${gsd}}`. Passer de
 `gsd=0.4 patch_size=1024` à `gsd=0.8 patch_size=512` garde la même géométrie au sol.
@@ -173,7 +179,8 @@ Les distances sont écrites en mètres et converties par `${px:m,${gsd}}`. Passe
 | `just smoke data_root=/data` | overlays PNG, stats des labels, débit (`outputs/smoke`) |
 | `just index <cog_dir> <out>` | index des COG avec les folds de road_graph_extractor |
 | `just cv-report <dossier>` | tableau de la validation croisée : une ligne par fold, moyenne, écart-type |
-| `just cluster [smoke\|dev\|train\|cv] [clé=valeur…]` | `sbatch/submit.sh` : copie du code sur le store, puis job SLURM `sbatch/<mode>.slurm` ; données lues dans `$DS` (voir § Cluster) |
+| `just evaluate <run ou .ckpt> [clé=valeur…]` | rapport d'évaluation : métriques, figures, graphe prédit (voir § Évaluer un modèle) |
+| `just cluster [smoke\|dev\|train\|cv\|eval] [clé=valeur…]` | `sbatch/submit.sh` : copie du code sur le store, puis job SLURM `sbatch/<mode>.slurm` ; données lues dans `$DS` (voir § Cluster) |
 
 Sur une carte de 12 Go, 1024 px ne passe qu'en batch 1 (sinon `gsd=0.8 patch_size=512`).
 
@@ -231,6 +238,7 @@ bash sbatch/submit.sh dev       # 2 batchs par GPU en DDP 3 × A40 : valide l'en
 bash sbatch/submit.sh train     # entraînement complet, 48 h max
 bash sbatch/submit.sh train ckpt_path=$DS/runs/samroad_<job>/ckpt/last.ckpt   # reprise
 bash sbatch/submit.sh cv        # validation croisée : 5 entraînements, 2 à la fois
+bash sbatch/submit.sh eval $DS/runs/samroad_<job>   # rapport d'évaluation (§ Évaluer un modèle)
 ```
 
 Chaque job lit `DS=/mnt/stores/store-DAI/pocs/datasets/road_graph_extractor` (modifiable par
@@ -257,7 +265,9 @@ outputs/<run_name>/<date>/
   tb/                     TensorBoard : losses, IoU, F1 topo, LR, images val/masks ;
                           hparams.yaml = config SAM-Road résolue (rayons en pixels) + provenance
   ckpt/                   3 meilleurs checkpoints (val_loss) + last.ckpt
-  metrics.json            meilleur checkpoint réévalué sur les folds de validation (score du run)
+  metrics.json            meilleur checkpoint réévalué sur les folds de validation (score du run,
+                          hors TensorBoard : les courbes restent celles des époques)
+  eval_<folds>/           rapport de `just evaluate` (§ Évaluer un modèle)
 ```
 
 `uv run tensorboard --logdir outputs` pour suivre les courbes.
@@ -266,6 +276,46 @@ outputs/<run_name>/<date>/
 drapeau `dirty` (modifications non commitées), le commit de sam_road et une empreinte SHA-256 de
 `tiles.parquet` / `windows.parquet` : on sait toujours sur quel code et quel index un modèle a
 été entraîné.
+
+## Évaluer un modèle
+
+```bash
+just evaluate outputs/samroad/<date> data_root=data/toy        # dossier du run, ou un .ckpt
+bash sbatch/submit.sh eval $DS/runs/samroad_<job>              # cluster : 1 A40, données sur NVMe
+just evaluate <run> data.val_max_patches=null eval.tolerance_m=3   # tous les patches, 3 m
+```
+
+Le modèle (meilleur checkpoint du run, sinon `last.ckpt`) prédit les patches de validation
+(`data.val_folds`, au plus `data.val_max_patches`), puis le **graphe routier** comme à
+l'inférence de sam_road : nœuds = maxima des masques carrefours puis routes, arêtes = paires
+voisines retenues par TopoNet. La config est celle du run (`.hydra/config.yaml` : GSD, patch,
+folds), surchargée en `clé=valeur`. Résultats dans `<run>/eval_<folds>/` :
+
+```text
+report.html        à ouvrir dans un navigateur : résumé, courbes, galerie, tableau des patches
+metrics.json       scores globaux, meilleurs seuils, réglages, provenance du checkpoint
+patches.csv        une ligne par patch : comptes et scores
+predictions.gpkg   EPSG:2154, pour QGIS sur l'orthophoto : `edges` = graphe prédit (score
+                   TopoNet par arête), `patches` = emprises colorables par F1 / IoU
+figures/           patches les pires, typiques et meilleurs (`eval.figures`)
+curves.png         courbes d'entraînement (TensorBoard du run), pr.png, f1_hist.png
+```
+
+Figure d'un patch : image | graphe prédit en **vert** s'il est à moins de `eval.tolerance_m` d'une
+route BD TOPO, en **rouge** sinon (fausse détection), routes BD TOPO **manquées en bleu**, BD TOPO
+retrouvée en blanc fin, nœuds en jaune | probabilité de route (carrefours détectés en cyan).
+
+| Métrique | Définition |
+| --- | --- |
+| `graph_precision` / `graph_recall` / `graph_f1` | part du graphe prédit à moins de `eval.tolerance_m` (5 m) de la BD TOPO / part de la BD TOPO à moins de 5 m du graphe prédit ; mesure principale, tolérante au décalage BD TOPO |
+| `road_iou`, `road_precision`, `road_recall` | masque route au pixel (seuil `eval.road_threshold`) |
+| `keypoint_iou` | masque carrefours et extrémités |
+| `topo_precision` / `topo_recall` / `topo_f1` | TopoNet sur les paires tirées de la BD TOPO, comme `topo_f1` en validation |
+
+Les scores globaux somment les comptes de tous les patches (un patch compte selon sa quantité de
+routes) ; `graph_f1_mean_per_patch` donne la moyenne simple. Seuls les pixels avec image comptent.
+`pr.png` et `best_thresholds` indiquent les seuils qui maximisent le F1 de chaque sortie, à
+reporter dans `eval.*` (ou à l'inférence) plutôt que de garder 0.5. Pas encore d'APLS (CP10).
 
 ## Tests
 

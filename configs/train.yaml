@@ -49,6 +49,14 @@ trainer:                   # lightning.pytorch.Trainer arguments
   num_sanity_val_steps: 2
   log_every_n_steps: 20
 
+eval:                      # edgerunner.evaluate: graph of the val patches, scores, report
+  road_threshold: 0.5      # probabilities (pr.png of the report suggests better ones)
+  keypoint_threshold: 0.5
+  topo_threshold: 0.5
+  keypoint_nms_m: 8        # sam_road: 8 px at 1 m/px; road points use model.ROAD_NMS_RADIUS
+  tolerance_m: 5           # graph precision / recall tolerance (BD TOPO offset ~2.5 m)
+  figures: 24              # patches drawn: worst, typical and best graph F1 (a third each)
+
 hydra:
   run:
     dir: outputs/${run_name}/${now:%Y-%m-%d_%H-%M-%S}

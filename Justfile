@@ -60,6 +60,10 @@ index *args:
 cv-report *args:
     uv run python -m edgerunner.cv {{args}}
 
+# report of a trained run (scores, figures, graph): just evaluate <run dir or .ckpt> [key=value...]
+evaluate *args:
+    uv run python -m edgerunner.evaluate {{args}}
+
 # SLURM job on the internal cluster, mode = smoke | dev | train | cv: copy of the code on the store,
 # then sbatch sbatch/<mode>.slurm from that copy
 cluster mode="train" *args:

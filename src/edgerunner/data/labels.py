@@ -86,6 +86,17 @@ def render_window(
     return WindowLabels(road[crop].copy(), keypoint[crop].copy(), graph, m)
 
 
+def centreline(labels: WindowLabels, size: int) -> np.ndarray:
+    """uint8 [size, size]: the BD TOPO graph of the patch drawn 1 px wide (1 on the lines)."""
+    m = labels.margin
+    img = np.zeros((size + 2 * m, size + 2 * m), np.uint8)
+    for (r, c), neighbours in labels.graph.items():
+        for r2, c2 in neighbours:
+            if (r, c) < (r2, c2):
+                cv2.line(img, (c, r), (c2, r2), 1, 1)
+    return img[m : m + size, m : m + size].copy()
+
+
 class WindowGraphLabeler(sam_dataset.GraphLabelGenerator):
     """sam_road's GraphLabelGenerator on one window graph instead of a whole image.
 
