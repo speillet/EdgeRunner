@@ -6,10 +6,11 @@
 
 ## 0. Reprendre ici
 
-- **Dernière mise à jour** : 2026-10-29.
+- **Dernière mise à jour** : 2026-12-07.
 - **Fait** : CP0 → CP6, CP6b (simplification : 1 YAML, Justfile, plus de wandb) et CP6c
   (bonnes pratiques : CI, pre-commit, pyright, provenance, torch cu126, licence). Validé
-  **uniquement sur données synthétiques**, en local.
+  **uniquement sur données synthétiques**, en local. Depuis : env conda des jobs SLURM
+  (2026-12-05) et rapport d'évaluation `edgerunner.evaluate` (2026-12-06), voir §7.
 - **Revue du 2026-10-29** : corrections nodata, cache raster et copies NVMe ; 36 tests CPU
   réussis, Ruff/formatage/Pyright et syntaxe Bash validés. Exécution SLURM à vérifier.
 - **Modularisation du 2026-10-29** : calcul des losses, lecture raster, choix des fenêtres,
@@ -18,8 +19,15 @@
   reconstruit avec les folds de road_graph_extractor (train 1–4, val 0, `test` exclu).
   Validation croisée 5 folds (CP6e) : `just cluster cv`, synthèse `cv_summary.csv`.
   Validation : 52 tests dont 12 via `just unit` ; qualité du code et syntaxe Bash validées.
-- **Prochain** : **CP7** (validation sur vraies dalles, accès au cluster SLURM requis).
-  Sans accès au cluster : faire **CP9** (inférence sur dalle entière) sur le jeu toy.
+- **Planifié le 2026-12-07** (revue de la recette d'entraînement, jugée trop courte) : CP8
+  réécrit (planning du LR, AdamW, bf16, sélection du checkpoint sans seuil, run long), CP8b
+  (augmentations couleur + miroir), CP8c (zones hors Bretagne et anciens millésimes), CP14
+  (labels du masque route, second temps), remarque ajoutée en CP11.
+- **Prochain** :
+  1. Coder **CP8** puis **CP8b** : les deux se valident sur le toy, sans cluster.
+  2. **CP7** sur le cluster (validation sur vraies dalles), puis le run long de CP8.
+  3. **CP8c** commence par l'inventaire du store interne IGN, à faire avec l'utilisateur.
+  Sans accès au cluster ni au store : **CP9** (inférence sur dalle entière) sur le jeu toy.
 - **Git** : branche `main` sur github.com/speillet/EdgeRunner, un commit par élément du dépôt
   (`git log --reverse --oneline` se lit comme une visite guidée). Nouveaux commits : seulement
   avec l'autorisation explicite de l'utilisateur.
@@ -60,6 +68,10 @@ just toy && just dev         # exit 0
 | Loggers | TensorBoard (défaut) + ClearML (`clearml=true`, rang 0, capture TB). Pas wandb (module factice) |
 | Masque route | Étroit, 3 m fixe (largeur BD TOPO en option) ; keypoints = degré ≠ 2 |
 | Crops sans route | Gardés ; dénominateur de la loss topo clampé à 1 |
+| Planning du LR (2026-12-07) | Montée linéaire puis cosinus, en pas, calés sur `trainer.max_epochs` (remplace `lr_milestones`) ; AdamW ; `bf16-mixed` |
+| Augmentations (2026-12-07) | Entraînement seulement : rot90 + miroir (8 orientations), couleur sur GPU ; échelle plus tard |
+| Données hors Bretagne (2026-12-07) | Store interne IGN ; départements d'`ext_test` hors entraînement ; anciens millésimes BD ORTHO des dalles bretonnes (même fold que la dalle) ; folds existants inchangés |
+| Labels du masque route (2026-12-07) | Comparaison largeur / cibles douces / recalage reportée (CP14) |
 
 ## 2. Carte du code
 
@@ -170,14 +182,106 @@ just toy && just dev         # exit 0
   des GPU (3 × batch × it/s par nœud) ; taux de patchs sans route noté ; run DEV terminé avec le
   code 0 ; tâche ClearML visible. Chiffres reportés au §7.
 
-### CP8 — Premier entraînement complet et réglages
-- Batch par GPU sur A40 (essayer 4 puis 8), LR, `max_epochs`, `samples_per_epoch`, et
-  `model.lr_milestones` (en **époques**, à aligner sur `max_epochs`).
-- Suivre `val_loss`, `road_iou`, `keypoint_iou`, `topo_f1`.
-- **Fini quand** : run complet sans NaN, courbes de validation qui descendent, meilleur
-  checkpoint enregistré, job id et métriques au §7.
+### CP8 — Recette d'entraînement et entraînement long
+- **Constat (revue du 2026-12-07)** : avec les défauts, 10 époques × 20 000 patches font
+  ~10 passages sur ~3 400 km² (folds 1–4, ~135 dalles de 25 km²) et ~17 k pas en batch 12
+  (3 GPU × 4). sam_road CityScale : ~170 passages sur ~640 km², 25 k pas en batch 16. Durée
+  **estimée** à 3–5 h sur 3 A40 (extrapolée des 1.65 it/s de l'A2000, **à mesurer**) pour 48 h
+  de budget : on peut allonger ×5–10. Mais `lr_milestones: [9]` est en époques absolues :
+  `trainer.max_epochs=50` seul garderait la chute du LR à l'époque 9 (41 époques à LR/10).
+- **Planning du LR** : fonction pure dans `models/` (testée par `just unit`) qui donne un
+  facteur par pas : montée linéaire sur `optim.warmup_frac` du total, puis cosinus jusqu'à
+  `optim.min_lr_factor`. Total = `trainer.estimated_stepping_batches`. Branchée par `LambdaLR`
+  (intervalle `step`) dans `SAMRoadModule.configure_optimizers`. Les rapports de LR des groupes
+  amont (encodeur × `ENCODER_LR_FACTOR`) sont conservés. La montée compte ici : décodeur et
+  TopoNet partent de zéro à `BASE_LR` 1e-3.
+- **Optimiseur** : AdamW sur les groupes de `super().configure_optimizers()` (l'amont l'a en
+  commentaire), `optim.weight_decay` (0.05 ; 0 = l'Adam amont), sans weight decay sur les
+  paramètres `ndim ≤ 1` (biais, normes).
+- **Config** : section `optim:` (`weight_decay`, `warmup_frac`, `min_lr_factor`) à la racine
+  de `configs/train.yaml`, à la place de `lr_milestones` ; `trainer.precision: bf16-mixed`
+  (A40 et A2000 sont des Ampere).
+- **Compatibilité** : `load_checkpoint` (`models/inference.py`) repasse tous les hparams au
+  constructeur : `SAMRoadModule` doit encore accepter `lr_milestones` / `lr_gamma` des anciens
+  checkpoints (ignorés).
+- **Sélection du checkpoint** : `val_loss` est dominée par les pixels de fond, et IoU / F1 à 0.5
+  trompent tant que le modèle est peu confiant. En validation, AP sans seuil des masques route
+  et carrefours (`road_ap`, `keypoint_ap` : `BinaryAveragePrecision` à seuils fixes, pixels
+  valides seulement ; sous-échantillonner les pixels si c'est lent). `ModelCheckpoint` suit
+  `val_select = (road_ap + keypoint_ap + topo_f1) / 3` (mode max) au lieu de `val_loss`, nom de
+  fichier en conséquence. **À confirmer** : même classement que le `graph_f1` de
+  `just evaluate` sur 2–3 checkpoints d'un run.
+- **Évaluer aussi sur `ext_test`** (mesure de généralisation de CP8b et CP8c) : la copie NVMe
+  ne prend que `bdtopo/bretagne` et `FOLDS` vaut 0–4 par défaut. Copier aussi
+  `bdtopo/annot_depts/troncon` et permettre `FOLDS=ext_test` au job d'évaluation.
+- **Run long** : mesurer it/s et occupation GPU sur les premières époques (CP7), puis choisir
+  `trainer.max_epochs` pour ~40 h ; batch par GPU 4, puis 8 si la mémoire le permet. Une
+  reprise avec la même config retrouve la même courbe de LR.
+- Suivre `val_loss`, `road_ap`, `keypoint_ap`, `topo_f1`, `road_iou`, `lr-*`.
+- **Fini quand** : tests du planning (montée, fin du cosinus, reprise) ; `just test` et
+  `just dev` passent ; run long sans NaN, courbe de LR conforme dans TensorBoard, meilleur
+  checkpoint choisi sur `val_select` ; job id, durée, it/s, scores fold 0 et `ext_test` au §7.
 - **Piège** : si DDP signale des paramètres inutilisés (variantes `FREEZE_ENCODER`, LoRA,
   `TOPONET_VERSION`), passer `trainer.strategy=ddp_find_unused_parameters_true`.
+
+### CP8b — Augmentations couleur et miroir
+- **But** : robustesse aux autres campagnes, saisons et départements (`ext_test`).
+  Aujourd'hui, seule augmentation : rot90.
+- **Miroir** (dataset, CPU, entraînement seulement, juste après la rotation dans
+  `IGNSamRoadDataset.__getitem__`) : à pile ou face, `np.flip(a, 1)` sur l'image, les masques
+  et `pixel_valid` ; points `x → P − 1 − x`. Paires, `connected` et `valid` inchangés (ce sont
+  des indices). Champ `flip` à côté de `rot` dans `Sample`, `Batch` et `collate` (contrat §3).
+  Paramètre `data.flip: true`.
+- **Couleur** (GPU, `on_after_batch_transfer`, seulement si `trainer.training`) : luminosité,
+  contraste, saturation, teinte, gamma, flou léger, tirés par image avec
+  `torchvision.transforms.v2.functional` (pas de nouvelle dépendance). Pixels sans image
+  (`pixel_valid` faux) remis à 0 après coup, comme à l'inférence. Fonction pure dans
+  `data/augment.py` (tenseurs, testable sans SAM ni Lightning) ; amplitudes dans une section
+  `augment:` passée à `SAMRoadModule` (donc dans les hparams) ; `augment.color: false` désactive.
+- **Contrôle visuel** : image TensorBoard `train/augmented` une fois par époque.
+- **Échelle** (GSD aléatoire autour de 0.4 m) : plus tard, si l'ablation montre un gain.
+- **Fini quand** : test des 8 orientations sur le modèle de `test_points_follow_rotation` ;
+  tests de la couleur (forme, plage 0–255, nodata à 0, rien en validation) ; ablation avec /
+  sans augmentations à recette CP8 égale, scores fold 0 et `ext_test` au §7.
+
+### CP8c — Zones hors Bretagne et anciens millésimes
+- **Constat** : l'entraînement ne voit que 4 départements bretons ; `ext_test` couvre 14 autres
+  départements. Les labels étant faits à la volée, ajouter des zones ne demande que des COG et
+  la BD TOPO.
+- **Décisions (2026-12-07)** : sources sur le store interne IGN ; départements d'`ext_test`
+  exclus de l'entraînement (pour rester une vraie mesure de généralisation) ; anciens
+  millésimes BD ORTHO des dalles bretonnes inclus ; folds existants strictement inchangés.
+- **Étapes** :
+  1. **Inventaire avec l'utilisateur** : chemins BD ORTHO du store interne (format, millésimes
+     par département), BD TOPO (format, édition) ; place libre sur `/var/nvme` des nœuds et
+     taille d'une dalle COG actuelle. Noter le résultat au §6.
+  2. **Choix des zones avec l'utilisateur** : départements hors Bretagne et hors `ext_test`,
+     choisis pour la diversité des paysages (montagne, méditerranéen, grandes cultures, forêt,
+     urbain dense, littoral) ; zones en croix de 5 dalles comme road_graph_extractor. Ordre de
+     grandeur : doubler la surface d'entraînement.
+  3. **Fichiers** (script EdgeRunner, écrits dans un dossier à part sur le store, jamais dans
+     ceux de road_graph_extractor) : COG au même profil que les existants (compression, tuiles,
+     overviews, masque : relevés par `rio info` sur une dalle actuelle), nommés
+     `<dept>-<année>-<x>-<y>-LA93-0M20-E080` (lu par `tile_xy` et `build_index`) ; BD TOPO
+     `troncon_de_route` en GeoParquet hive `dept=XX`, colonne `bbox`
+     (`to_parquet(write_covering_bbox=True)`, geopandas 1.x) et attributs lus par `roads.py`.
+  4. **Index** (`edgerunner.data.index`) : premier passage identique à aujourd'hui, pour que
+     les 259 dalles gardent zone et fold (test de non-régression) ; nouveaux départements dans
+     un second passage, avec son propre RNG : 1 zone `test` par département, les autres en
+     folds 0–4. Départements d'`ext_test` en liste explicite (aujourd'hui : tout ce qui n'est
+     pas dans `BRETAGNE`). Millésimes : zones calculées sur les positions (x, y) uniques
+     (aujourd'hui `by_xy` n'en garde qu'un), chaque millésime hérite du fold de sa position ;
+     fenêtres d'éval seulement sur le millésime le plus récent.
+  5. **Tirage** : poids `valid_frac / nombre de millésimes de la position` (les millésimes
+     ajoutent des images, pas du poids géographique) ; filtre `data.depts` (null = tous) pour
+     les ablations.
+  6. **Copie NVMe** (`stage_data.sh`) : toutes les sources BD TOPO dans `bdtopo/troncon/`
+     (partitions `dept=XX` distinctes), COG des deux racines.
+- **Fini quand** : folds des 259 dalles identiques (dont les 36 de `eval_fold0`) ; overlays
+  smoke validés sur 2–3 nouvelles dalles et un ancien millésime ; ablation « Bretagne seule »
+  contre « Bretagne + zones + millésimes » à recette CP8 / CP8b égale, évaluée sur le fold 0
+  breton (`data.depts`) et sur `ext_test`, avec scores par département dans le rapport ;
+  chiffres au §7.
 
 ### CP9 — Inférence sur dalle entière (faisable en local sur le toy)
 - **But** : `src/edgerunner/infer.py` (+ recette `just infer`, et une section `infer:` dans
@@ -213,6 +317,10 @@ just toy && just dev         # exit 0
   un script EdgeRunner dans un parquet à part (ne pas modifier les fichiers de road_graph_extractor).
 - Option `data.density_eps: null` (paramètre de `IGNSamRoadDataset`) pour désactiver. **Fini quand** : les stats smoke montrent moins
   de patchs vides ; run d'ablation comparé à CP8.
+- **Remarque (2026-12-07)** : `valid_frac` compte la mer comme image valide, donc les dalles
+  côtières donnent beaucoup de patches sans route. Envisager une densité de **carrefours**
+  plutôt que de km de route : la tête keypoints est la plus faible (F1 0.43 pour sam_road sur
+  CityScale).
 
 ### CP12 — Pont passant exactement sur un nœud
 - Limite amont : `find_crossover_points` ignore les croisements en bout de segment. Avec
@@ -226,6 +334,18 @@ just toy && just dev         # exit 0
 - HF `congrui/sam_road`, entraînés à 1 m/px avec des patches de 512. Les offsets de TopoNet sont en
   pixels bruts : à 0.4 m ils sont 2.5 fois plus grands. Mettre les offsets à l'échelle ou
   ré-entraîner TopoNet. Priorité basse.
+
+### CP14 — Labels du masque route (second temps, après CP8 → CP8c)
+- **Constat** : le décalage BD TOPO d'environ 2.5 m fait ~6 px à 0.4 m, pour un masque de 3 m
+  (~7 px) : la cible ne recouvre souvent qu'à moitié la route visible, et le modèle apprend une
+  carte floue et peu confiante (cohérent avec `road_iou@0.5 ≈ 0` au journal du 2026-10-28).
+- **Ablations**, à recette CP8 égale : (a) `data.labels.road_width_m=null` (largeur BD TOPO,
+  aucun code) ; (b) cibles douces : gaussienne de la distance à l'axe (σ ≈ 2.5 m) au lieu d'un
+  trait binaire, dans `render_window` ; (c) recalage des labels par patch sur le masque prédit
+  par un premier modèle (corrélation), puis réentraînement.
+- Rouvre la décision « Masque route étroit 3 m » (§1) : à trancher avec l'utilisateur au vu des
+  résultats.
+- **Fini quand** : AP et graphe F1 des variantes comparés sur le fold 0 et `ext_test` au §7.
 
 ## 6. Pièges connus
 
@@ -282,3 +402,4 @@ just toy && just dev         # exit 0
 | 2026-12-05 | Cluster | Copilot (Claude Opus) | Jobs soumis depuis `/home` en échec (code 127, home invisible des jobs). Env conda des jobs : `sbatch/setup_env.sh` (Python 3.12 conda-forge + versions et hashes de uv.lock via `sbatch/requirements.txt`, tenu à jour par un hook pre-commit) ; `common.sh` sans `uv sync`, refuse un env périmé, neutralise PROJ/GDAL hérités (CRS des COG dégradé sinon). Env créé en local (18 min) ; `dev.slurm` simulé hors SLURM sur GPU 4 Go : code 0 ; 58 tests. Pas encore soumis au vrai SLURM. |
 | 2026-12-05 | Cluster | Copilot (Claude Opus) | `setup_env.sh` sur le vrai cluster : env conda créé sur le store, pip en échec (`chmod` EPERM sur CIFS) ; `git clone` sur le store échouerait de même. Reproduit en local (chmod/utime refusés par `LD_PRELOAD`) : pip corrigé (EPERM ignoré, métadonnées complètes), `sbatch/submit.sh` (rsync du clone `/home` vers le store, `.git` gardé pour la provenance, `.env` non copié mais exporté, garde contre `--delete` hors copie) testé de bout en bout avec un faux `sbatch` ; 59 tests. |
 | 2026-12-06 | Évaluation | Copilot (Claude Opus) | `edgerunner.evaluate` (`just evaluate`, `sbatch/eval.slurm`) : checkpoint chargé sans les poids SAM du nœud d'entraînement, graphe par patch (`models/inference.py`, réécriture de `infer_one_img`), scores du graphe à tolérance, des masques et de TopoNet (`metrics.py`), report.html + figures + GeoPackage L93 (`report.py`). Revalidation finale du meilleur checkpoint retirée de TensorBoard (fausse chute des courbes). Toy (256 px, 0.8 m, 4 époques en local) : IoU route 0.678 et topo F1 0.872 identiques à la validation Lightning, graphe F1 0.933 ; sommets géoréférencés à ±1 px des routes peintes ; 72 tests, pyright 0 erreur ; `eval.slurm` simulé hors SLURM. |
+| 2026-12-07 | Planification | Claude (Opus) | Revue de la recette : ~10 passages et ~17 k pas sur ~3 400 km² (sam_road CityScale : ~170 passages, 25 k pas), durée estimée 3–5 h pour 48 h de budget, `lr_milestones` en époques absolues. Décidé avec l'utilisateur : CP8 réécrit (warmup + cosinus, AdamW, bf16, sélection sur AP / topo F1, run long), CP8b (couleur + miroir), CP8c (store interne IGN, `ext_test` exclu, anciens millésimes), CP14 (labels du masque, second temps), remarque en CP11. Aucun code. |
