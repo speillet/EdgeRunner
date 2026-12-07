@@ -64,7 +64,7 @@ cv-report *args:
 evaluate *args:
     uv run python -m edgerunner.evaluate {{args}}
 
-# SLURM job on the internal cluster, mode = smoke | dev | train | cv: copy of the code on the store,
-# then sbatch sbatch/<mode>.slurm from that copy
+# SLURM job on the internal cluster, mode = smoke | dev | train | train_noaug | train_ref | cv |
+# eval: copy of the code on the store, then sbatch sbatch/<mode>.slurm from that copy
 cluster mode="train" *args:
     bash sbatch/submit.sh {{mode}} {{args}}

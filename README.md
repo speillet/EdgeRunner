@@ -67,6 +67,7 @@ EdgeRunner/
 ├── tests/                       [ER] tests CPU sur le jeu synthétique (pytest)
 ├── sbatch/                      [ER] jobs SLURM du cluster interne (1 nœud × 3 A40)
 │   ├── smoke.slurm / dev.slurm / train.slurm   un fichier par job, lisible seul
+│   ├── train_noaug.slurm / train_ref.slurm   le job de train.slurm, autres réglages (ablation, référence)
 │   ├── cv.slurm                      validation croisée 5 folds (job array, 2 folds à la fois)
 │   ├── eval.slurm                    rapport d'évaluation d'un run (1 GPU)
 │   ├── common.sh                     commun : env conda, index, copie sur le NVMe
@@ -187,7 +188,7 @@ Les distances sont écrites en mètres et converties par `${px:m,${gsd}}`. Passe
 | `just index <cog_dir> <out>` | index des COG avec les folds de road_graph_extractor |
 | `just cv-report <dossier>` | tableau de la validation croisée : une ligne par fold, moyenne, écart-type |
 | `just evaluate <run ou .ckpt> [clé=valeur…]` | rapport d'évaluation : métriques, figures, graphe prédit (voir § Évaluer un modèle) |
-| `just cluster [smoke\|dev\|train\|cv\|eval] [clé=valeur…]` | `sbatch/submit.sh` : copie du code sur le store, puis job SLURM `sbatch/<mode>.slurm` ; données lues dans `$DS` (voir § Cluster) |
+| `just cluster [smoke\|dev\|train\|train_noaug\|train_ref\|cv\|eval] [clé=valeur…]` | `sbatch/submit.sh` : copie du code sur le store, puis job SLURM `sbatch/<mode>.slurm` ; données lues dans `$DS` (voir § Cluster) |
 
 Sur une carte de 12 Go, 1024 px ne passe qu'en batch 1 (sinon `gsd=0.8 patch_size=512`).
 
@@ -240,9 +241,11 @@ variables de `.env` passent au job par son environnement ; le fichier n'est pas 
 la copie à son démarrage : soumettre un autre code modifie aussi les jobs encore en attente.
 
 ```bash
-bash sbatch/submit.sh smoke     # CPU : overlays + débit depuis le NVMe ($OUT/smoke)
+bash sbatch/submit.sh smoke     # CPU : overlays, stats des labels, débit depuis le NVMe ($OUT/smoke)
 bash sbatch/submit.sh dev       # 2 batchs par GPU en DDP 3 × A40 : valide l'enchaînement
-bash sbatch/submit.sh train     # entraînement complet, 48 h max
+bash sbatch/submit.sh train     # recette complète, 24 époques (48 h max)
+bash sbatch/submit.sh train_noaug   # la même sans couleur ni miroir : apport des augmentations
+bash sbatch/submit.sh train_ref     # référence courte : 10 époques, Adam, sans augmentation
 bash sbatch/submit.sh train ckpt_path=$DS/runs/samroad_<job>/ckpt/last.ckpt   # reprise
 bash sbatch/submit.sh cv        # validation croisée : 5 entraînements, 2 à la fois
 bash sbatch/submit.sh eval $DS/runs/samroad_<job>   # rapport d'évaluation (§ Évaluer un modèle)
@@ -255,6 +258,16 @@ BD TOPO de toutes les régions de `$DS/bdtopo/*/troncon` sur le NVMe du nœud (c
 incrémentale, longue la première fois) et écrit tout dans `$DS/runs/samroad_<job>`. Journal SLURM :
 `/mnt/stores/store-DAI/tmp/speillet/logs/<job>_<id>.out` (créé par `submit.sh` avant `sbatch`).
 ClearML est activé par défaut (`CLEARML=0` pour le couper).
+
+**Runs de la recette** : `train`, `train_noaug` et `train_ref` sont le même job (1 nœud × 3 A40)
+avec d'autres réglages, écrits à la dernière ligne de chaque fichier. Chacun a son dossier
+`$DS/runs/<nom>_<job>` et sa tâche ClearML : `samroad`, `samroad_noaug`, `samroad_ref` (autre nom :
+`RUN_NAME=…` avant la commande). Ils se comparent par leur `metrics.json`, puis par le rapport de
+`eval`. Une époque fait 1 666 pas (20 000 patches, 3 GPU × 4 par batch) : sa durée se lit dans la
+barre de progression du journal. Les 24 époques visent une nuit, estimation à remplacer par cette
+mesure : `trainer.max_epochs=N` après le mode, le planning du LR suit. Reprendre depuis un autre
+checkpoint que `last.ckpt` : son nom contient des `=`, à mettre entre guillemets pour Hydra
+(`'ckpt_path="…/epoch=05-val_select=0.8234.ckpt"'`).
 
 **Validation croisée** (`cv.slurm`) : la tâche k s'entraîne sur les 4 autres folds de 0–4 et se
 valide sur le fold k ; le fold `test` n'est jamais utilisé. Chaque fold écrit

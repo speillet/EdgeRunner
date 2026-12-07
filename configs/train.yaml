@@ -60,7 +60,7 @@ trainer:                   # lightning.pytorch.Trainer arguments
   num_nodes: 1
   strategy: auto           # cluster: ddp
   precision: bf16-mixed    # A40, A2000: Ampere
-  max_epochs: 10           # cluster: from the measured it/s (ROADMAP CP8)
+  max_epochs: 10           # cluster: set by each sbatch/train*.slurm (ROADMAP CP8)
   fast_dev_run: false      # dev: 2
   num_sanity_val_steps: 2
   log_every_n_steps: 20

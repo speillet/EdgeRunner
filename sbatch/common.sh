@@ -1,18 +1,22 @@
 #!/bin/bash
 # Sourced by the .slurm jobs: environment, index, copy of the data to each node's NVMe.
 # Env: DS (store with cog/, bdtopo/, checkpoints/), CONDA_ENV (env made by sbatch/setup_env.sh),
-# NVME, OUT (default $DS/runs/samroad_<job>, + /fold<k> for the task k of an array),
+# NVME, RUN_NAME (default samroad; name of the ClearML task), OUT (default
+# $DS/runs/<RUN_NAME>_<job>, + /fold<k> for the task k of an array),
 # INDEX_DIR (default $DS/index if present, else rebuilt in $OUT/index by edgerunner.data.index),
-# FOLDS (folds whose COGs are copied), CLEARML (1/0, keys CLEARML_* in .env), RUN_NAME.
+# FOLDS (folds whose COGs are copied), CLEARML (1/0, keys CLEARML_* in .env).
 # Leaves PY (python of the conda env), ARGS (Hydra overrides for the NVMe copy) and run_train.
 set -euo pipefail
 cd "$SLURM_SUBMIT_DIR"
+# Slurm >= 22.05: srun no longer inherits --cpus-per-task from sbatch, and each rank and its data
+# workers may then share a single CPU
+export SRUN_CPUS_PER_TASK=${SRUN_CPUS_PER_TASK:-${SLURM_CPUS_PER_TASK:-1}}
 if [ -f .env ]; then set -a; source .env; set +a; fi
 DS=${DS:-/mnt/stores/store-DAI/pocs/datasets/road_graph_extractor}
 CONDA_ENV=${CONDA_ENV:-/mnt/stores/store-DAI/tmp/speillet/envs/edgerunner}
 NVME=${NVME:-/var/nvme/$USER/edgerunner}
-OUT=${OUT:-$DS/runs/samroad_${SLURM_ARRAY_JOB_ID:-$SLURM_JOB_ID}}
 RUN_NAME=${RUN_NAME:-samroad}
+OUT=${OUT:-$DS/runs/${RUN_NAME}_${SLURM_ARRAY_JOB_ID:-$SLURM_JOB_ID}}
 if [ -n "${SLURM_ARRAY_TASK_ID:-}" ]; then  # cross-validation: one folder per fold
   OUT=$OUT/fold$SLURM_ARRAY_TASK_ID RUN_NAME=${RUN_NAME}_fold$SLURM_ARRAY_TASK_ID
 fi

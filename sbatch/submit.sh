@@ -1,7 +1,8 @@
 #!/bin/bash
 # Submits sbatch/<mode>.slurm from a copy of this clone on the store: jobs cannot read /home, and
 # git cannot write on the CIFS store (chmod refused), so the clone itself stays in /home.
-#   bash sbatch/submit.sh smoke|dev|train|cv|eval [key=value...]     (= just cluster <mode> ...)
+#   bash sbatch/submit.sh <mode> [key=value...]     (= just cluster <mode> ...)
+# Modes: smoke, dev, train, train_noaug, train_ref, cv, eval.
 # The copy (CODE) keeps .git for the provenance of the runs but not the ignored files (.env, .venv,
 # data...): the variables of .env reach the job through its environment. A job reads the copy when
 # it starts: submitting other code also changes the jobs still pending.
@@ -9,7 +10,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mode=${1:-}
 [ -n "$mode" ] && [ -f "sbatch/$mode.slurm" ] || {
-  echo "usage: bash sbatch/submit.sh smoke|dev|train|cv|eval [key=value...]" >&2; exit 1; }
+  echo "usage: bash sbatch/submit.sh <mode> [key=value...], modes:" \
+    "$(ls sbatch/*.slurm | sed 's|.*/||; s|\.slurm$||' | paste -sd' ')" >&2; exit 1; }
 shift
 CODE=${CODE:-/mnt/stores/store-DAI/tmp/speillet/EdgeRunner}
 # rsync --delete removes everything else: only into a previous copy or an empty directory

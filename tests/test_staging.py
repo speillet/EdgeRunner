@@ -86,3 +86,48 @@ def test_submit_refuses_to_sync_into_a_foreign_directory(tmp_path: Path) -> None
     assert result.returncode == 1
     assert "not a copy of EdgeRunner" in result.stderr
     assert [p.name for p in foreign.iterdir()] == ["keep.txt"]
+
+
+def job_overrides(tmp_path: Path, mode: str) -> tuple[str, list[str]]:
+    """Run name and Hydra overrides that sbatch/<mode>.slurm hands to `run_train`."""
+    repo = Path(__file__).resolve().parents[1]
+    (tmp_path / "sbatch").mkdir(exist_ok=True)
+    (tmp_path / "sbatch/common.sh").write_text(
+        'run_train() { printf "%s\\n" "${RUN_NAME:-samroad}" "$@"; }\n'
+    )
+    env = {k: v for k, v in os.environ.items() if k != "RUN_NAME"}
+    result = subprocess.run(
+        ["bash", str(repo / f"sbatch/{mode}.slurm"), "seed=7"],
+        env={**env, "SLURM_SUBMIT_DIR": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    name, *overrides = result.stdout.splitlines()
+    return name, overrides
+
+
+def test_recipe_jobs_differ_only_by_their_settings(tmp_path: Path) -> None:
+    """A typo in the overrides of a job would only show on the cluster: compose them here."""
+    from hydra import compose, initialize_config_dir
+    from omegaconf import OmegaConf
+
+    configs = str(Path(__file__).resolve().parents[1] / "configs")
+    names, cfgs = {}, {}
+    for mode in ("train", "train_noaug", "train_ref"):
+        names[mode], overrides = job_overrides(tmp_path, mode)
+        assert overrides[-1] == "seed=7"  # overrides given at submission come last: they win
+        with initialize_config_dir(configs, version_base="1.3"):
+            cfgs[mode] = OmegaConf.to_container(compose("train", overrides=overrides))
+    assert names == {"train": "samroad", "train_noaug": "samroad_noaug", "train_ref": "samroad_ref"}
+
+    full, noaug, ref = cfgs["train"], cfgs["train_noaug"], cfgs["train_ref"]
+    assert full["augment"]["color"] and full["data"]["flip"] and full["optim"]["weight_decay"] > 0
+    # the ablation: same length and optimizer, augmentations off
+    assert not noaug["augment"]["color"] and not noaug["data"]["flip"]
+    noaug["augment"]["color"], noaug["data"]["flip"] = True, True
+    assert noaug == full
+    # the reference: shorter, plain Adam from the full LR, augmentations off
+    assert ref["trainer"]["max_epochs"] < full["trainer"]["max_epochs"]
+    assert ref["optim"]["weight_decay"] == ref["optim"]["warmup_frac"] == 0
+    assert not ref["augment"]["color"] and not ref["data"]["flip"]
