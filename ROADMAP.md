@@ -23,8 +23,12 @@
   réécrit (planning du LR, AdamW, bf16, sélection du checkpoint sans seuil, run long), CP8b
   (augmentations couleur + miroir), CP8c (zones hors Bretagne et anciens millésimes), CP14
   (labels du masque route, second temps), remarque ajoutée en CP11.
+- **Premier jet de CP8 et CP8b (2026-12-07)**, branche `feat/training-recipe`, écrit **sans
+  aucune exécution** (pas d'environnement sur la machine) : ni `just test`, ni `just dev`, ni
+  pyright n'ont tourné. Tests écrits mais jamais lancés.
 - **Prochain** :
-  1. Coder **CP8** puis **CP8b** : les deux se valident sur le toy, sans cluster.
+  1. Faire passer `just test` et `just dev` sur le premier jet de **CP8** / **CP8b**, corriger,
+     puis cocher leurs critères « Fini quand » qui se vérifient sur le toy.
   2. **CP7** sur le cluster (validation sur vraies dalles), puis le run long de CP8.
   3. **CP8c** commence par l'inventaire du store interne IGN, à faire avec l'utilisateur.
   Sans accès au cluster ni au store : **CP9** (inférence sur dalle entière) sur le jeu toy.
@@ -84,8 +88,10 @@ just toy && just dev         # exit 0
 | `src/edgerunner/data/dataset.py` | Orchestration `IGNSamRoadDataset` et `make_loaders` ; réexport de `collate` |
 | `src/edgerunner/data/raster.py` | Lecture de fenêtres et cache LRU des handles par processus |
 | `src/edgerunner/data/sampling.py` | Grille d’éval, tirage des fenêtres et contexte RNG NumPy amont |
-| `src/edgerunner/data/types.py`, `batch.py`, `transforms.py` | Contrats typés, collate et visibilité des paires |
+| `src/edgerunner/data/types.py`, `batch.py`, `transforms.py` | Contrats typés, collate, visibilité des paires et miroir des points (`mirror_points`) |
 | `src/edgerunner/models/losses.py` | Losses sur tenseurs, sans SAM ni Lightning |
+| `src/edgerunner/models/schedule.py` | LR par pas (`lr_factor` : montée linéaire puis cosinus), `decay_groups` (AdamW sans decay sur biais, normes, embeddings de position) ; sans SAM ni Lightning |
+| `src/edgerunner/data/augment.py` | `color_jitter` : couleur d'un batch d'entraînement sur GPU (`ColorJitter` = section `augment`), pixels sans image remis à 0 ; sans SAM ni Lightning |
 | `src/edgerunner/data/toy.py` | Jeu synthétique au même format que les vraies données |
 | `src/edgerunner/data/index.py` | `tiles.parquet` / `windows.parquet` des COG, folds identiques à ceux de road_graph_extractor (zones, graine 0) |
 | `src/edgerunner/models/sam_road.py` | `SAMRoadModule(SAMRoad)` |
@@ -104,7 +110,7 @@ just toy && just dev         # exit 0
 - **Batch** (`collate`) : `rgb` uint8 [B,P,P,3] · `keypoint_mask`, `road_mask` uint8 {0,1} [B,P,P]
   (le module les convertit en float dans `on_after_batch_transfer`) · `graph_points` float32
   [B,N,2] en (x, y) dans le repère du patch, complété par des zéros · `pairs` int32 [B,S,Q,2] ·
-  `connected`, `valid` bool [B,S,Q] · `pixel_valid` bool [B,P,P] (image disponible) · `tile_id`, `row_off`, `col_off`, `rot` en listes.
+  `connected`, `valid` bool [B,S,Q] · `pixel_valid` bool [B,P,P] (image disponible) · `tile_id`, `row_off`, `col_off`, `rot`, `flip` en listes.
 - **`data_root`** : `index/{tiles,windows}.parquet`, `cog/<uri>`, `bdtopo/troncon/dept=XX/`.
 - **Index** : `tiles.parquet` (`tile_id`, `uri` relatif à `data_root/cog`, `fold`, `width`, `height`,
   `valid_frac`, `geometry` L93) ; `windows.parquet` (`tile_id`, `fold`, `row_off`, `col_off`,
@@ -114,6 +120,9 @@ just toy && just dev         # exit 0
   `fictif`, `position_par_rapport_au_sol`.
 - **Rotation** : image et masques avec `np.rot90(a, rot, (0, 1))` ; les points sont tournés par
   `sample_patch(…, rot_index=rot)` en amont (testé dans `test_points_follow_rotation`).
+- **Miroir** (après la rotation) : image, masques et `pixel_valid` avec `a[:, ::-1]`, points
+  `x → P − 1 − x` (`mirror_points`) ; paires inchangées (testé dans
+  `test_points_follow_rotation_and_mirror`).
 
 ## 4. Checkpoints faits
 
@@ -378,6 +387,10 @@ just toy && just dev         # exit 0
   `Window.from_slices(rows, cols)` (voir `IGNSamRoadDataset._window`).
 - `SAMRoadModule(..., provenance=...)` : la provenance est un hparam ; ne pas l'ajouter à
   `self.hparams` après coup, sinon `load_from_checkpoint` reçoit un argument inconnu.
+- Recette CP8 (AdamW + LR par pas) : les checkpoints de l'ancienne recette (Adam + MultiStepLR)
+  s'évaluent toujours (`lr_milestones` / `lr_gamma` acceptés et ignorés) mais ne se
+  **reprennent** pas (`ckpt_path`) : groupes d'optimiseur et scheduler différents. Le planning
+  se calcule sur `trainer.max_epochs` : le changer à la reprise change la courbe.
 - Proxy du cluster : ClearML a besoin de ses hôtes dans `no_proxy` ; NCCL a besoin de
   `NCCL_IB_DISABLE=1` et `NCCL_SOCKET_IFNAME=bond0` (déjà dans le sbatch).
 - Cluster (2026-12-05) : un job soumis depuis `/home/SPeillet/EdgeRunner` échoue avant toute sortie
@@ -403,3 +416,4 @@ just toy && just dev         # exit 0
 | 2026-12-05 | Cluster | Copilot (Claude Opus) | `setup_env.sh` sur le vrai cluster : env conda créé sur le store, pip en échec (`chmod` EPERM sur CIFS) ; `git clone` sur le store échouerait de même. Reproduit en local (chmod/utime refusés par `LD_PRELOAD`) : pip corrigé (EPERM ignoré, métadonnées complètes), `sbatch/submit.sh` (rsync du clone `/home` vers le store, `.git` gardé pour la provenance, `.env` non copié mais exporté, garde contre `--delete` hors copie) testé de bout en bout avec un faux `sbatch` ; 59 tests. |
 | 2026-12-06 | Évaluation | Copilot (Claude Opus) | `edgerunner.evaluate` (`just evaluate`, `sbatch/eval.slurm`) : checkpoint chargé sans les poids SAM du nœud d'entraînement, graphe par patch (`models/inference.py`, réécriture de `infer_one_img`), scores du graphe à tolérance, des masques et de TopoNet (`metrics.py`), report.html + figures + GeoPackage L93 (`report.py`). Revalidation finale du meilleur checkpoint retirée de TensorBoard (fausse chute des courbes). Toy (256 px, 0.8 m, 4 époques en local) : IoU route 0.678 et topo F1 0.872 identiques à la validation Lightning, graphe F1 0.933 ; sommets géoréférencés à ±1 px des routes peintes ; 72 tests, pyright 0 erreur ; `eval.slurm` simulé hors SLURM. |
 | 2026-12-07 | Planification | Claude (Opus) | Revue de la recette : ~10 passages et ~17 k pas sur ~3 400 km² (sam_road CityScale : ~170 passages, 25 k pas), durée estimée 3–5 h pour 48 h de budget, `lr_milestones` en époques absolues. Décidé avec l'utilisateur : CP8 réécrit (warmup + cosinus, AdamW, bf16, sélection sur AP / topo F1, run long), CP8b (couleur + miroir), CP8c (store interne IGN, `ext_test` exclu, anciens millésimes), CP14 (labels du masque, second temps), remarque en CP11. Aucun code. |
+| 2026-12-07 | CP8, CP8b (premier jet) | Claude (Opus) | Branche `feat/training-recipe`, **rien d'exécuté** (pas d'environnement) : `optim` (AdamW, montée + cosinus par pas, `models/schedule.py`), `bf16-mixed`, `road_ap` / `keypoint_ap` et `val_select` pour `ModelCheckpoint`, BD TOPO de toutes les régions copiée sur le NVMe (éval `ext_test`), `data.flip` (miroir) et `augment` (couleur sur GPU, `data/augment.py`), image `train/augmented` ; tests ajoutés (`test_schedule.py`, `test_augment.py`, miroir) jamais lancés. |

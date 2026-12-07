@@ -47,13 +47,15 @@ EdgeRunner/
 │   │   ├── dataset.py                orchestration du dataset et make_loaders
 │   │   ├── raster.py                 lecture COG, transformations et cache LRU par processus
 │   │   ├── sampling.py               fenêtres aléatoires, grille d’éval et isolation du RNG amont
-│   │   ├── transforms.py             visibilité des paires topologiques
+│   │   ├── transforms.py             visibilité des paires topologiques, miroir des points
+│   │   ├── augment.py                augmentation de couleur d'un batch (GPU, entraînement)
 │   │   ├── types.py                  contrats TypedDict : Targets, Sample, Batch
 │   │   ├── batch.py                  collate typé, padding des points
 │   │   ├── index.py                  tiles.parquet + windows.parquet, folds de road_graph_extractor
 │   │   └── toy.py                    générateur de données synthétiques au format réel
 │   ├── models/
 │   │   ├── losses.py                 losses sur tenseurs, sans SAM ni Lightning
+│   │   ├── schedule.py               LR par pas (montée + cosinus), groupes de weight decay
 │   │   ├── sam_road.py               SAMRoadModule : LightningModule hérité de SAMRoad
 │   │   └── inference.py              checkpoint → masques puis graphe (nœuds + arêtes TopoNet) d'un patch
 │   ├── train.py                      point d'entrée Hydra (loaders, modèle, Trainer, provenance, ClearML)
@@ -99,7 +101,7 @@ EdgeRunner/
 | Réseau (encodeur SAM ViT-B, décodeur de masques, TopoNet) | sam_road `model.py` | utilisé tel quel |
 | Poids pré-entraînés de l'encodeur | Meta (SAM ViT-B) | `checkpoints/sam_vit_b_01ec64.pth` |
 | Losses, métriques (IoU, F1 topo), groupes de LR | sam_road `model.py` | utilisés tels quels |
-| Boucle d'entraînement Lightning | **EdgeRunner** `models/sam_road.py` | sous-classe : batch uint8 → float, loss topo sûre sans route, images TensorBoard au lieu de wandb, paliers de LR configurables |
+| Boucle d'entraînement Lightning | **EdgeRunner** `models/sam_road.py` | sous-classe : batch uint8 → float et couleur augmentée, loss topo sûre sans route, images TensorBoard au lieu de wandb, AP des masques pour choisir le checkpoint, AdamW avec LR par pas (montée puis cosinus) |
 | Cibles topologiques (points, paires voisines, connectées ou non) | sam_road `GraphLabelGenerator.sample_patch` | **EdgeRunner** réécrit seulement son `__init__` (`WindowGraphLabeler`) : graphe local au patch, rayons en mètres |
 | Outils de graphe (igraph, croisements, subdivision, NMS, BFS) | sam_road `graph_utils.py` | utilisés tels quels |
 | Lecture des images (fenêtre COG à la GSD voulue) | **EdgeRunner** `data/raster.py` | sam_road charge des PNG entiers en RAM |
@@ -129,7 +131,9 @@ bdtopo/troncon/ ───────► routes de l'emprise de la dalle, en cac
                          ▼
                          WindowGraphLabeler.sample_patch : points + paires     [labels.py → sam_road]
                          ▼
-                         rot90 aléatoire, collate → batch                       [dataset.py, batch.py]
+                         rot90 et miroir aléatoires, collate → batch            [dataset.py, batch.py]
+                         ▼
+                         couleur aléatoire sur GPU (entraînement seulement)     [augment.py]
                          ▼
                          SAMRoadModule : SAMRoad.forward, loss masques + topo  [models → sam_road]
 ```
@@ -157,8 +161,11 @@ Un seul fichier, [configs/train.yaml](configs/train.yaml). Toute clé se surchar
 | `neighbor_radius_m` | 64 | rayon du voisinage topologique, et marge de dessin des labels |
 | `data.train_folds` / `data.val_folds` | 1–4 / 0 | folds de `tiles.parquet` utilisés (comme les runs DeH4R) |
 | `data.labels.road_width_m` | 3.0 | largeur du masque route ; `null` = largeur BD TOPO |
+| `data.flip` | true | miroir aléatoire après la rotation, en entraînement (8 orientations) |
+| `optim.*` | AdamW 0.05, montée 3 %, fin à 1 % | weight decay (jamais sur biais, normes, embeddings de position), part du total en montée linéaire, LR final après le cosinus ; le planning suit `trainer.max_epochs` |
+| `augment.*` | 80 % des images | couleur des batchs d'entraînement : luminosité, contraste, saturation, teinte, gamma, flou ; `augment.color=false` pour couper |
 | `model.*` | clés amont | config SAM-Road (LR, nombre d'échantillons topo…) ; rayons en `${px:…}` |
-| `trainer.*` | 1 GPU, 16-mixed | arguments de `lightning.Trainer` (`fast_dev_run`, `strategy`…) |
+| `trainer.*` | 1 GPU, bf16-mixed | arguments de `lightning.Trainer` (`fast_dev_run`, `strategy`…) |
 | `clearml` | false | `true` : tâche ClearML qui reprend les logs TensorBoard |
 | `eval.*` | seuils 0.5, tolérance 5 m | évaluation (`just evaluate`) : seuils, tolérance du graphe, nombre de figures |
 
@@ -243,7 +250,8 @@ bash sbatch/submit.sh eval $DS/runs/samroad_<job>   # rapport d'évaluation (§ 
 
 Chaque job lit `DS=/mnt/stores/store-DAI/pocs/datasets/road_graph_extractor` (modifiable par
 variable d'environnement), prend l'index officiel s'il existe dans `$DS/index`, sinon le
-reconstruit dans le dossier du run, copie les COG des folds 0–4 sur le NVMe du nœud (copie
+reconstruit dans le dossier du run, copie les COG des folds 0–4 (`FOLDS=…` pour d'autres) et la
+BD TOPO de toutes les régions de `$DS/bdtopo/*/troncon` sur le NVMe du nœud (copie
 incrémentale, longue la première fois) et écrit tout dans `$DS/runs/samroad_<job>`. Journal SLURM :
 `/mnt/stores/store-DAI/tmp/speillet/logs/<job>_<id>.out` (créé par `submit.sh` avant `sbatch`).
 ClearML est activé par défaut (`CLEARML=0` pour le couper).
@@ -262,9 +270,11 @@ terminé. Reprendre un fold coupé à 48 h dans son dossier (`SBATCH_ARRAY_INX` 
 outputs/<run_name>/<date>/
   .hydra/config.yaml      config complète du run, overrides inclus (interpolations ${…} non résolues)
   train.log               log texte
-  tb/                     TensorBoard : losses, IoU, F1 topo, LR, images val/masks ;
+  tb/                     TensorBoard : losses, IoU, AP, F1 topo, LR, images val/masks et
+                          train/augmented ;
                           hparams.yaml = config SAM-Road résolue (rayons en pixels) + provenance
-  ckpt/                   3 meilleurs checkpoints (val_loss) + last.ckpt
+  ckpt/                   3 meilleurs checkpoints (val_select = moyenne de road_ap,
+                          keypoint_ap et topo_f1) + last.ckpt
   metrics.json            meilleur checkpoint réévalué sur les folds de validation (score du run,
                           hors TensorBoard : les courbes restent celles des époques)
   eval_<folds>/           rapport de `just evaluate` (§ Évaluer un modèle)
@@ -282,6 +292,8 @@ drapeau `dirty` (modifications non commitées), le commit de sam_road et une emp
 ```bash
 just evaluate outputs/samroad/<date> data_root=data/toy        # dossier du run, ou un .ckpt
 bash sbatch/submit.sh eval $DS/runs/samroad_<job>              # cluster : 1 A40, données sur NVMe
+FOLDS=ext_test bash sbatch/submit.sh eval $DS/runs/samroad_<job> 'data.val_folds=[ext_test]'
+                                                   # généralisation : 14 départements hors Bretagne
 just evaluate <run> data.val_max_patches=null eval.tolerance_m=3   # tous les patches, 3 m
 ```
 
@@ -321,7 +333,8 @@ reporter dans `eval.*` (ou à l'inférence) plutôt que de garder 0.5. Pas encor
 
 `just unit` lance les tests de calculs sur de petits tenseurs/tableaux, sans construire SAM et
 sans générer de dataset : losses et gradients, grille et tirage des fenêtres, restauration du
-RNG NumPy, visibilité des paires et collate. Un test d’import vérifie que ces modules, ainsi que
+RNG NumPy, visibilité des paires, miroir des points, collate, planning du LR et augmentation
+de couleur. Un test d’import vérifie que ces modules, ainsi que
 `raster.py`, fonctionnent même si le sous-module SAM-Road est absent et sans charger Lightning.
 
 `just test` couvre aussi les intégrations : labels via l’adaptateur amont, petits rasters

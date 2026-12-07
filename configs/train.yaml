@@ -8,7 +8,6 @@ run_name: samroad
 gsd: 0.4                   # m/px seen by the model (COG overviews do the resampling)
 patch_size: 1024           # 1024 px at 0.4 m = 410 m = one 2048 px eval window
 neighbor_radius_m: 64      # topology neighbourhood (sam_road: 64 px at 1 m/px)
-lr_milestones: [9]         # epochs where the LR is divided by 10
 seed: 42
 ckpt_path: null            # Lightning checkpoint to resume from
 clearml: false             # true: ClearML task on rank 0 mirroring TensorBoard (CLEARML_* env)
@@ -21,10 +20,27 @@ data:
   num_workers: 8
   samples_per_epoch: 20000
   val_max_patches: 1000    # fixed subset of the val patches
+  flip: true               # train: random mirror after the rot90 (8 orientations)
   labels:                  # more keys: edgerunner/data/labels.py LabelConfig
     margin_m: ${neighbor_radius_m}
     road_width_m: 3.0      # null: BD TOPO carriageway width
     keypoint_radius_m: 3.0
+
+optim:                     # AdamW on the upstream groups (encoder LR = BASE_LR x ENCODER_LR_FACTOR)
+  weight_decay: 0.05       # 0: none (upstream Adam); never on biases, norms, position embeddings
+  warmup_frac: 0.03        # linear warmup over this share of all steps, then cosine
+  min_lr_factor: 0.01      # LR at the last step, x each group's LR
+
+augment:                   # colour of the training batches, on the GPU (edgerunner/data/augment.py)
+  color: true              # false: no colour augmentation
+  p: 0.8                   # share of images whose colours change
+  brightness: 0.2          # factor in [1 - x, 1 + x]
+  contrast: 0.2
+  saturation: 0.2
+  hue: 0.02                # share of the hue circle, in [-x, x]
+  gamma: 0.2               # gamma in [1 - x, 1 + x]
+  blur_p: 0.1              # share of images blurred
+  blur_sigma: 1.0          # max std of the gaussian blur, in patch pixels
 
 model:                     # upstream SAM-Road keys; absent flags (LoRA, SAM decoder, focal) are off
   SAM_VERSION: vit_b
@@ -43,8 +59,8 @@ trainer:                   # lightning.pytorch.Trainer arguments
   devices: 1
   num_nodes: 1
   strategy: auto           # cluster: ddp
-  precision: 16-mixed
-  max_epochs: 10
+  precision: bf16-mixed    # A40, A2000: Ampere
+  max_epochs: 10           # cluster: from the measured it/s (ROADMAP CP8)
   fast_dev_run: false      # dev: 2
   num_sanity_val_steps: 2
   log_every_n_steps: 20

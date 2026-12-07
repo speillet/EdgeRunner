@@ -24,4 +24,5 @@ def collate(batch: list[Sample]) -> Batch:
         "row_off": [b["row_off"] for b in batch],
         "col_off": [b["col_off"] for b in batch],
         "rot": [b["rot"] for b in batch],
+        "flip": [b["flip"] for b in batch],
     }

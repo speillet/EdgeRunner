@@ -122,7 +122,10 @@ def training_curves(tb_dir: Path, out: Path) -> bool:
     tags = ea.Tags()["scalars"]
     groups = [
         ("Pertes", ["train_loss", "val_loss", "val_mask_loss", "val_topo_loss"]),
-        ("Métriques de validation", ["road_iou", "keypoint_iou", "topo_f1"]),
+        (
+            "Métriques de validation",
+            ["val_select", "road_ap", "keypoint_ap", "topo_f1", "road_iou", "keypoint_iou"],
+        ),
         ("Taux d'apprentissage", sorted(t for t in tags if t.startswith("lr-"))),
     ]
     groups = [(name, [t for t in ts if t in tags]) for name, ts in groups]

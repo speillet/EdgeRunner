@@ -118,21 +118,33 @@ def test_workers(toy: Path, ctx: str) -> None:
     assert np.isfinite(batches[0]["graph_points"].numpy()).all()
 
 
+@pytest.mark.parametrize("flip", [False, True])
 @pytest.mark.parametrize("rot", [0, 1, 2, 3])
-def test_nodata_mask_and_topology_follow_rotation(toy: Path, rot: int) -> None:
+def test_nodata_mask_and_topology_follow_rotation(toy: Path, rot: int, flip: bool) -> None:
     ds = make(toy, ["4"])
-    item = ds.read(ds.tile("toy_4"), 0, 512, rot=rot)
+    item = ds.read(ds.tile("toy_4"), 0, 512, rot=rot, flip=flip)
     expected = np.ones((256, 256), dtype=bool)
     expected[:, 128:] = False
-    assert np.array_equal(item["pixel_valid"].numpy(), np.rot90(expected, rot))
+    expected = np.rot90(expected, rot)
+    if flip:
+        expected = expected[:, ::-1]
+    assert np.array_equal(item["pixel_valid"].numpy(), expected) and item["flip"] == flip
     pairs = item["pairs"][item["valid"]].long()
     assert len(pairs) > 0
     rc = (item["graph_points"][pairs].flip(-1) + 0.5).floor().long()
     assert ((rc >= 0) & (rc < 256)).all()
     assert item["pixel_valid"][rc[..., 0], rc[..., 1]].all()
     ds_empty = make(toy, ["4"], gsd=0.2)
-    empty = ds_empty.read(ds_empty.tile("toy_4"), 0, 768, rot=rot)
+    empty = ds_empty.read(ds_empty.tile("toy_4"), 0, 768, rot=rot, flip=flip)
     assert not empty["pixel_valid"].any() and not empty["valid"].any()
+
+
+def test_train_mirror_only_when_enabled(toy: Path) -> None:
+    on, off = make(toy, ["0", "1", "2"], flip=True), make(toy, ["0", "1", "2"])
+    assert {on[i]["flip"] for i in range(16)} == {False, True}
+    assert not any(off[i]["flip"] for i in range(4))
+    evals = make(toy, ["4"], mode="eval", flip=True)
+    assert not any(evals[i]["flip"] for i in range(len(evals)))
 
 
 def test_validation_preserves_numpy_rng_and_labels_across_reads(toy: Path) -> None:

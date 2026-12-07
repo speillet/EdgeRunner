@@ -25,16 +25,17 @@ from .labels import LabelConfig, centreline, render_window, topo_labels
 from .raster import RasterReader, patch_transform
 from .roads import Roads, read_roads
 from .sampling import eval_grid, random_window
-from .transforms import visible_pairs
+from .transforms import mirror_points, visible_pairs
 from .types import Sample
 
 
 class IGNSamRoadDataset(Dataset[Sample]):
     """Map-style dataset returning SAM-Road's batch items (see `read`).
 
-    mode="train": random window in a random tile of `folds` (weighted by valid area), random rot90.
+    mode="train": random window in a random tile of `folds` (weighted by valid area), random rot90,
+    then a random mirror when `flip` (8 orientations in all).
     mode="eval": the `windows.parquet` windows of `folds`, each cut into patches (one patch when
-    the window footprint equals the patch footprint), deterministic labels.
+    the window footprint equals the patch footprint), deterministic labels, no rotation or mirror.
     `sam_cfg` is the SAM-Road config (PATCH_SIZE, TOPO_SAMPLE_NUM, ROAD_NMS_RADIUS,
     NEIGHBOR_RADIUS, MAX_NEIGHBOR_QUERIES in pixels at `gsd`).
     """
@@ -54,13 +55,14 @@ class IGNSamRoadDataset(Dataset[Sample]):
         raster_cache_size: int = 32,
         native_gsd: float = 0.2,
         seed: int = 0,
+        flip: bool = False,
     ):
         import geopandas as gpd
 
         assert mode in ("train", "eval")
         self.sam_cfg = addict.Dict(sam_cfg)
         self.labels = LabelConfig(**(labels or {}))
-        self.mode, self.gsd, self.seed = mode, gsd, seed
+        self.mode, self.gsd, self.seed, self.flip = mode, gsd, seed, flip
         self.root = str(root).rstrip("/")  # str: may become an http(s) prefix later
         self.samples_per_epoch, self.min_valid = samples_per_epoch, min_valid
         self.roads_cache_size = roads_cache_size
@@ -169,12 +171,23 @@ class IGNSamRoadDataset(Dataset[Sample]):
         if self.mode == "train":
             assert self._rng is not None
             tile, r, c = self._random_window()
-            return self.read(tile, r, c, rot=int(self._rng.integers(4)))
+            rot = int(self._rng.integers(4))
+            flip = self.flip and bool(self._rng.integers(2))  # no draw when off: same sequence
+            return self.read(tile, r, c, rot=rot, flip=flip)
         tile_id, r, c = self.patches[idx]
         return self.read(self.tile(tile_id), r, c, topo_seed=(self.seed + idx) % 2**32)
 
-    def read(self, tile: Any, r: int, c: int, rot: int = 0, topo_seed: int | None = None) -> Sample:
-        """Patch whose top-left COG pixel is (r, c) in `tile`, rotated `rot` × 90° CCW."""
+    def read(
+        self,
+        tile: Any,
+        r: int,
+        c: int,
+        rot: int = 0,
+        topo_seed: int | None = None,
+        flip: bool = False,
+    ) -> Sample:
+        """Patch whose top-left COG pixel is (r, c) in `tile`, rotated `rot` × 90° CCW, then
+        mirrored left ↔ right when `flip`."""
         self._check_process()
         s, p = self.native, self.patch
         patch = self.rasters.read(tile.uri, r, c, s, p)
@@ -186,12 +199,15 @@ class IGNSamRoadDataset(Dataset[Sample]):
             self.sam_cfg, lab, p, self.gsd, self.labels, rot, seed=topo_seed
         )
         pairs, connected, valid = (np.asarray(x) for x in zip(*samples, strict=True))
-        pixel_valid = np.ascontiguousarray(np.rot90(patch.pixel_valid, rot))
+        images = [  # rgb, road, keypoint, pixel_valid
+            np.rot90(a, rot, (0, 1))
+            for a in (patch.rgb, lab.road_mask, lab.keypoint_mask, patch.pixel_valid)
+        ]
+        if flip:  # pairs index the points: only their coordinates move
+            points = mirror_points(points, p)
+            images = [a[:, ::-1] for a in images]
+        rgb, road, kp, pixel_valid = (np.ascontiguousarray(a) for a in images)
         valid &= visible_pairs(points, pairs, pixel_valid)
-        rgb, road, kp = (
-            np.ascontiguousarray(np.rot90(a, rot, (0, 1)))
-            for a in (patch.rgb, lab.road_mask, lab.keypoint_mask)
-        )
         return {
             "rgb": torch.from_numpy(rgb),  # uint8 [P, P, 3], cast by the module on the GPU
             "keypoint_mask": torch.from_numpy(kp),  # uint8 {0, 1} [P, P]
@@ -205,6 +221,7 @@ class IGNSamRoadDataset(Dataset[Sample]):
             "row_off": r,
             "col_off": c,
             "rot": rot,
+            "flip": bool(flip),
         }
 
 

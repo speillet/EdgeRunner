@@ -33,7 +33,7 @@ test:
 
 # calculs en mémoire : pas de checkpoint, de dataset sur disque ni de modèle SAM
 unit:
-    uv run pytest -q tests/test_losses.py tests/test_sampling.py tests/test_transforms.py tests/test_batch.py tests/test_imports.py
+    uv run pytest -q tests/test_losses.py tests/test_sampling.py tests/test_transforms.py tests/test_batch.py tests/test_imports.py tests/test_schedule.py tests/test_augment.py
 
 # format and auto-fix the code
 fmt:

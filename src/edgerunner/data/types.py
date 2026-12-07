@@ -24,6 +24,7 @@ class Sample(TensorFields):
     row_off: int
     col_off: int
     rot: int
+    flip: bool  # miroir horizontal après la rotation
 
 
 class Batch(TensorFields):
@@ -31,3 +32,4 @@ class Batch(TensorFields):
     row_off: list[int]
     col_off: list[int]
     rot: list[int]
+    flip: list[bool]

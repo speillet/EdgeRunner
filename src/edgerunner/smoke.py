@@ -68,7 +68,7 @@ def main() -> None:
                 overlay(
                     item,
                     out / f"{name}_{i}_{item['tile_id']}_{item['row_off']}_"
-                    f"{item['col_off']}_r{item['rot']}.png",
+                    f"{item['col_off']}_r{item['rot']}{'m' if item['flip'] else ''}.png",
                 )
         print(
             f"{name}: {(time.time() - t0) / max(n, 1) * 1e3:.0f} ms/sample (1 process), "

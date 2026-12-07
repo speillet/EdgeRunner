@@ -13,6 +13,8 @@ def test_core_modules_import_without_sam_or_lightning() -> None:
             """
 import sys
 import edgerunner.models.losses
+import edgerunner.models.schedule
+import edgerunner.data.augment
 import edgerunner.data.batch
 import edgerunner.data.sampling
 import edgerunner.data.transforms

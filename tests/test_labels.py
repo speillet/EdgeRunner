@@ -16,6 +16,7 @@ from edgerunner.data.labels import (
     topo_labels,
 )
 from edgerunner.data.roads import Roads
+from edgerunner.data.transforms import mirror_points
 
 pytestmark = pytest.mark.integration
 
@@ -107,6 +108,15 @@ def test_points_follow_rotation(rot: int) -> None:
     pts, _ = topo_labels(SAM, lab, P, GSD, CFG, rot=rot, seed=rot)
     road = np.rot90(lab.road_mask, rot, (0, 1))
     rc = np.clip(np.rint(pts[:, ::-1]).astype(int), 0, P - 1)  # (x, y) → (row, col)
+    assert road[rc[:, 0], rc[:, 1]].mean() > 0.9
+
+
+@pytest.mark.parametrize("rot", [0, 1, 2, 3])
+def test_points_follow_rotation_and_mirror(rot: int) -> None:
+    lab = render_window(T_JUNCTION, INV, P, GSD, CFG)
+    pts, _ = topo_labels(SAM, lab, P, GSD, CFG, rot=rot, seed=rot)
+    road = np.rot90(lab.road_mask, rot, (0, 1))[:, ::-1]
+    rc = np.clip(np.rint(mirror_points(pts, P)[:, ::-1]).astype(int), 0, P - 1)
     assert road[rc[:, 0], rc[:, 1]].mean() > 0.9
 
 

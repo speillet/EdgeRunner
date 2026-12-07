@@ -4,7 +4,10 @@ set -euo pipefail
 t0=$(date +%s)
 mkdir -p "$NVME/index" "$NVME/cog" "$NVME/bdtopo"
 rsync -a "$INDEX_DIR/" "$NVME/index/"
-rsync -a "$DS/bdtopo/bretagne/troncon" "$NVME/bdtopo/"
+# every region side by side in troncon/ (dept=XX partitions): bretagne, annot_depts (ext_test)...
+for src in "$DS"/bdtopo/*/troncon; do
+  rsync -a "$src" "$NVME/bdtopo/"
+done
 rsync -a "$DS/checkpoints/$CKPT" "$NVME/"
 split -n l/8 "$TILES" "/tmp/samroad_${SLURM_JOB_ID}_"  # 8 parallel copies from CIFS
 pids=()

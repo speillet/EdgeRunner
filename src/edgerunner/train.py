@@ -65,13 +65,15 @@ def main(cfg: DictConfig) -> None:
     train_dl, val_dl = build_loaders(cfg)
     model = SAMRoadModule(
         plain(cfg.model),
-        lr_milestones=list(cfg.lr_milestones),
+        optim=plain(cfg.optim),
+        augment=plain(cfg.augment),
         provenance=provenance(cfg.data_root),
     )
-    ckpt = ModelCheckpoint(
+    ckpt = ModelCheckpoint(  # val_select: mean of road AP, keypoint AP and topo F1
         f"{out}/ckpt",
-        "{epoch:02d}-{val_loss:.4f}",
-        monitor="val_loss",
+        "{epoch:02d}-{val_select:.4f}",
+        monitor="val_select",
+        mode="max",
         save_top_k=3,
         save_last=True,
     )

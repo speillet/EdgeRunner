@@ -21,6 +21,7 @@ def test_collate_pads_points_and_preserves_fields() -> None:
             "row_off": n,
             "col_off": n + 1,
             "rot": 0,
+            "flip": n == 5,
         }
         for n in (3, 5)
     ]
@@ -34,3 +35,4 @@ def test_collate_pads_points_and_preserves_fields() -> None:
     assert batch["valid"].all() and not batch["connected"].any()
     assert batch["tile_id"] == ["3", "5"] and batch["row_off"] == [3, 5]
     assert batch["col_off"] == [4, 6] and batch["rot"] == [0, 0]
+    assert batch["flip"] == [False, True]
