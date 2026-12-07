@@ -60,6 +60,10 @@ index *args:
 cv-report *args:
     uv run python -m edgerunner.cv {{args}}
 
+# runs side by side (metrics.json + eval reports, one column per run): just compare <run dir>...
+compare *args:
+    uv run python -m edgerunner.compare {{args}}
+
 # report of a trained run (scores, figures, graph): just evaluate <run dir or .ckpt> [key=value...]
 evaluate *args:
     uv run python -m edgerunner.evaluate {{args}}

@@ -28,11 +28,15 @@
   `just dev`, entraînement avec les poids SAM, jobs SLURM simulés en DDP à 3 rangs : voir §7).
   **Jamais lancé sur le cluster.** Jobs des premiers runs : `sbatch/train.slurm` (recette
   complète), `train_noaug.slurm` (sans augmentations), `train_ref.slurm` (référence courte).
+- **EMA et comparaison des runs (2026-12-07)** : `optim.ema_decay` (EMA des poids, désactivée
+  par défaut), `just compare` (runs côte à côte) et protocole d'amélioration au README
+  (§ « Améliorer un entraînement »). Vérifié sur le toy, pas sur le cluster.
 - **Prochain** :
   1. **Sur le cluster** (étapes de CP7, puis runs de CP8) : `setup_env.sh`, `smoke`, `dev`,
      puis `train`, `train_noaug` et `train_ref`. Reporter au §7 : it/s et mémoire des A40,
      part de pixels route / carrefours (stats smoke), scores des trois runs. Choisir ensuite
-     `trainer.max_epochs` du run long (~40 h) d'après le it/s mesuré.
+     `trainer.max_epochs` du run long (~40 h) d'après le it/s mesuré. Comparer les runs par
+     `just compare` et les règles du README (§ « Améliorer un entraînement »).
   2. **CP8c** commence par l'inventaire du store interne IGN, à faire avec l'utilisateur.
   Sans accès au cluster ni au store : **CP9** (inférence sur dalle entière) sur le jeu toy.
 - **Git** : branche `main` sur github.com/speillet/EdgeRunner, un commit par élément du dépôt
@@ -98,9 +102,10 @@ just toy && just dev         # exit 0
 | `src/edgerunner/data/toy.py` | Jeu synthétique au même format que les vraies données |
 | `src/edgerunner/data/index.py` | `tiles.parquet` / `windows.parquet` des COG, folds identiques à ceux de road_graph_extractor (zones, graine 0) |
 | `src/edgerunner/models/sam_road.py` | `SAMRoadModule(SAMRoad)` |
-| `src/edgerunner/train.py` | `@hydra.main` : construction explicite (pas de `_target_`), `build_loaders(cfg)`, `provenance(data_root)`, ClearML optionnel |
+| `src/edgerunner/train.py` | `@hydra.main` : construction explicite (pas de `_target_`), `build_loaders(cfg)`, `provenance(data_root)`, EMA optionnelle (`ema_callback`), score du meilleur checkpoint (`score_best`), ClearML optionnel |
 | `src/edgerunner/smoke.py` | Overlays PNG, stats des labels, débit du DataLoader |
 | `src/edgerunner/cv.py` | Synthèse de la validation croisée : `fold*/metrics.json` → `cv_summary.csv` (moyenne, écart-type) |
+| `src/edgerunner/compare.py` | `just compare` : runs côte à côte, un par colonne (`metrics.json`, moyenne des folds d'une validation croisée, rapports `eval_*/metrics.json`) |
 | `configs/train.yaml` | **La** config : `data_root`, `gsd`, `patch_size`, sections `data`, `model` (clés amont), `trainer` |
 | `Justfile` | `setup`, `submodules`, `toy`, `test`, `fmt`, `dev`, `train`, `smoke`, `index`, `cv-report`, `cluster [smoke\|dev\|train\|train_noaug\|train_ref\|cv\|eval]` |
 | `.github/workflows/ci.yml` | CI : `just submodules`, `uv sync --locked --extra clearml`, `just test`, hooks pre-commit |
@@ -238,6 +243,12 @@ just toy && just dev         # exit 0
   `trainer.max_epochs` pour ~40 h ; batch par GPU 4, puis 8 si la mémoire le permet. Une
   reprise avec la même config retrouve la même courbe de LR.
 - Suivre `val_loss`, `road_ap`, `keypoint_ap`, `topo_f1`, `road_iou`, `lr-*`.
+- **EMA** (`optim.ema_decay`, null par défaut ; 0.999 à essayer après le run long) :
+  `EMAWeightAveraging` de Lightning, gardé sur le GPU ; validation, `val_select`, checkpoints
+  (`state_dict`) et `metrics.json` sur la moyenne, poids courants gardés pour la reprise.
+  *Vérifié sur le toy le 2026-12-07* (voir §7).
+- **Comparer les runs** : `just compare <run…>`, règles de décision et tableau symptôme → levier
+  au README (§ « Améliorer un entraînement »).
 - **Fini quand** : tests du planning (montée, fin du cosinus, reprise) ; `just test` et
   `just dev` passent ; run long sans NaN, courbe de LR conforme dans TensorBoard, meilleur
   checkpoint choisi sur `val_select` ; job id, durée, it/s, scores fold 0 et `ext_test` au §7.
@@ -407,6 +418,12 @@ just toy && just dev         # exit 0
   s'évaluent toujours (`lr_milestones` / `lr_gamma` acceptés et ignorés) mais ne se
   **reprennent** pas (`ckpt_path`) : groupes d'optimiseur et scheduler différents. Le planning
   se calcule sur `trainer.max_epochs` : le changer à la reprise change la courbe.
+- Callback EMA (`WeightAveraging`) : après `fit`, il garde la moyenne de fin de run et
+  l'échange avec les poids du modèle à chaque validation. Toute `trainer.validate(ckpt_path=…)`
+  après `fit` doit d'abord le retirer de `trainer.callbacks` (`train.score_best`), sinon elle
+  note la moyenne finale au lieu du checkpoint chargé. Il se crée aussi là où est le modèle à
+  son `setup`, encore le CPU : `ema_callback` passe `device="cuda"` (le GPU du rang).
+- GPU local de 4 Go (T600) : `just dev` (512 px) n'y passe qu'avec `data.batch_size=1`.
 - Hydra refuse un `=` dans une valeur non citée : `ckpt_path=…/epoch=05-val_select=0.8234.ckpt`
   échoue (`mismatched input '='`). Reprendre depuis `last.ckpt`, ou citer la valeur :
   `'ckpt_path="…/epoch=05-val_select=0.8234.ckpt"'`.
@@ -440,3 +457,4 @@ just toy && just dev         # exit 0
 | 2026-12-07 | Planification | Claude (Opus) | Revue de la recette : ~10 passages et ~17 k pas sur ~3 400 km² (sam_road CityScale : ~170 passages, 25 k pas), durée estimée 3–5 h pour 48 h de budget, `lr_milestones` en époques absolues. Décidé avec l'utilisateur : CP8 réécrit (warmup + cosinus, AdamW, bf16, sélection sur AP / topo F1, run long), CP8b (couleur + miroir), CP8c (store interne IGN, `ext_test` exclu, anciens millésimes), CP14 (labels du masque, second temps), remarque en CP11. Aucun code. |
 | 2026-12-07 | CP8, CP8b (premier jet) | Claude (Opus) | Branche `feat/training-recipe`, **rien d'exécuté** (pas d'environnement) : `optim` (AdamW, montée + cosinus par pas, `models/schedule.py`), `bf16-mixed`, `road_ap` / `keypoint_ap` et `val_select` pour `ModelCheckpoint`, BD TOPO de toutes les régions copiée sur le NVMe (éval `ext_test`), `data.flip` (miroir) et `augment` (couleur sur GPU, `data/augment.py`), image `train/augmented` ; tests ajoutés (`test_schedule.py`, `test_augment.py`, miroir) jamais lancés. |
 | 2026-12-07 | CP8, CP8b (toy), jobs des runs | Claude (Fable) | Premier jet validé **sans correction** : 91 tests, ruff, formatage, pyright ; `just dev` (512 px, poids SAM réels, GPU 4 Go, bf16). Toy 256 px / 0.8 m, 6 époques × 400 patches : AP route 0.57 → 0.88, AP carrefours 0.37 → 0.72, IoU route 0.76 et graphe F1 0.94 sur le fold 0 ; courbe de LR conforme, 6 groupes d'optimiseur. Jobs simulés de bout en bout hors SLURM (faux `sbatch` et `srun`, store factice, CPU) : `submit.sh`, copie NVMe, DDP à 3 rangs pour `dev`, `train`, `train_noaug`, `train_ref`, puis `eval` et une reprise (même LR aux mêmes pas). Ajouts : `sbatch/train_noaug.slurm` et `train_ref.slurm`, 24 époques dans `train.slurm`, dossier `$DS/runs/<RUN_NAME>_<job>`, `SRUN_CPUS_PER_TASK` (Slurm ≥ 22.05 : `srun` n'hérite plus de `--cpus-per-task`), part de pixels route / carrefours dans smoke (toy : 7.9 % / 0.33 %). **Non vérifié** : vrai SLURM, NCCL, mémoire et it/s des A40, lecture de la BD TOPO réelle. |
+| 2026-12-07 | CP8 (EMA, comparaison) | Claude (Opus) | `optim.ema_decay` (`EMAWeightAveraging` sur le GPU, retiré avant la revalidation du meilleur checkpoint) et `just compare` (`compare.py`, filtre `numbers` sorti de `cv.py`) ; section « Améliorer un entraînement » du README (runs à comparer, règles de décision, symptôme → levier). 99 tests, ruff, formatage, pyright 0 erreur ; `just dev` avec et sans EMA en batch 1 (T600 4 Go : OOM en batch 4, même sans EMA). Toy 256 px / 0.8 m, 5 époques × 200 patches, `ema_decay=0.95` : meilleur checkpoint à l'époque 4 (`val_select` 0.755 = `metrics.json`) ; le checkpoint de l'époque 2, rechargé sans callback, redonne exactement 0.7176 (EMA dans `state_dict`, poids courants à 0.019 près) ; `just evaluate` (graphe F1 0.946) ; reprise depuis `last.ckpt` (« Found current_model_state ») ; `just compare` des deux runs. **Non vérifié** : cluster, coût en it/s de l'EMA sur A40. |

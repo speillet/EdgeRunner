@@ -8,20 +8,24 @@ from __future__ import annotations
 
 import argparse
 import json
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
+
+
+def numbers(metrics: Mapping[str, Any]) -> dict[str, float]:
+    """Numeric values of a metrics.json (lists, text and booleans left out)."""
+    return {
+        k: v for k, v in metrics.items() if isinstance(v, int | float) and not isinstance(v, bool)
+    }
 
 
 def summarize(cv_dir: str | Path) -> pd.DataFrame:
     rows = {}
     for path in sorted(Path(cv_dir).glob("fold*/metrics.json")):
-        metrics = json.loads(path.read_text())
-        rows[path.parent.name] = {
-            k: v
-            for k, v in metrics.items()
-            if isinstance(v, int | float) and not isinstance(v, bool)
-        }
+        rows[path.parent.name] = numbers(json.loads(path.read_text()))
     if not rows:
         raise FileNotFoundError(f"no fold*/metrics.json in {cv_dir}")
     table = pd.DataFrame.from_dict(rows, orient="index")

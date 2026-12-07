@@ -31,7 +31,7 @@ utile du COG et les routes de la dalle, et fabrique les labels de chaque patch a
 
 ```text
 EdgeRunner/
-├── Justfile                     [ER] une recette par action : setup, toy, test, fmt, dev, train, smoke, index, cv-report, cluster
+├── Justfile                     [ER] une recette par action : setup, toy, test, fmt, dev, train, smoke, index, cv-report, compare, cluster
 ├── pyproject.toml / uv.lock     [ER] paquet `edgerunner`, dépendances figées (uv), config ruff et pyright
 ├── .python-version              [ER] Python 3.12, le même partout (local, cluster, CI)
 ├── .pre-commit-config.yaml      [ER] hooks avant chaque commit (ruff, format, YAML, gros fichiers, export de uv.lock)
@@ -58,12 +58,13 @@ EdgeRunner/
 │   │   ├── schedule.py               LR par pas (montée + cosinus), groupes de weight decay
 │   │   ├── sam_road.py               SAMRoadModule : LightningModule hérité de SAMRoad
 │   │   └── inference.py              checkpoint → masques puis graphe (nœuds + arêtes TopoNet) d'un patch
-│   ├── train.py                      point d'entrée Hydra (loaders, modèle, Trainer, provenance, ClearML)
+│   ├── train.py                      point d'entrée Hydra (loaders, modèle, Trainer, EMA, provenance, ClearML)
 │   ├── evaluate.py                   rapport d'évaluation d'un run (just evaluate)
 │   ├── metrics.py                    scores du graphe (tolérance), des masques et de la topologie
 │   ├── report.py                     figures des patches, courbes et report.html
 │   ├── smoke.py                      overlays PNG, stats des labels, débit du DataLoader
-│   └── cv.py                         synthèse de la validation croisée (moyenne, écart-type)
+│   ├── cv.py                         synthèse de la validation croisée (moyenne, écart-type)
+│   └── compare.py                    runs côte à côte : metrics.json et rapports d'évaluation
 ├── tests/                       [ER] tests CPU sur le jeu synthétique (pytest)
 ├── sbatch/                      [ER] jobs SLURM du cluster interne (1 nœud × 3 A40)
 │   ├── smoke.slurm / dev.slurm / train.slurm   un fichier par job, lisible seul
@@ -163,7 +164,7 @@ Un seul fichier, [configs/train.yaml](configs/train.yaml). Toute clé se surchar
 | `data.train_folds` / `data.val_folds` | 1–4 / 0 | folds de `tiles.parquet` utilisés (comme les runs DeH4R) |
 | `data.labels.road_width_m` | 3.0 | largeur du masque route ; `null` = largeur BD TOPO |
 | `data.flip` | true | miroir aléatoire après la rotation, en entraînement (8 orientations) |
-| `optim.*` | AdamW 0.05, montée 3 %, fin à 1 % | weight decay (jamais sur biais, normes, embeddings de position), part du total en montée linéaire, LR final après le cosinus ; le planning suit `trainer.max_epochs` |
+| `optim.*` | AdamW 0.05, montée 3 %, fin à 1 % | weight decay (jamais sur biais, normes, embeddings de position), part du total en montée linéaire, LR final après le cosinus ; le planning suit `trainer.max_epochs` ; `optim.ema_decay` (null) : EMA des poids (§ Améliorer un entraînement) |
 | `augment.*` | 80 % des images | couleur des batchs d'entraînement : luminosité, contraste, saturation, teinte, gamma, flou ; `augment.color=false` pour couper |
 | `model.*` | clés amont | config SAM-Road (LR, nombre d'échantillons topo…) ; rayons en `${px:…}` |
 | `trainer.*` | 1 GPU, bf16-mixed | arguments de `lightning.Trainer` (`fast_dev_run`, `strategy`…) |
@@ -187,6 +188,7 @@ Les distances sont écrites en mètres et converties par `${px:m,${gsd}}`. Passe
 | `just smoke data_root=/data` | overlays PNG, stats des labels, débit (`outputs/smoke`) |
 | `just index <cog_dir> <out>` | index des COG avec les folds de road_graph_extractor |
 | `just cv-report <dossier>` | tableau de la validation croisée : une ligne par fold, moyenne, écart-type |
+| `just compare <run…> [--out f.csv]` | runs côte à côte, un par colonne : `metrics.json` puis rapports `eval_*` (§ Améliorer un entraînement) |
 | `just evaluate <run ou .ckpt> [clé=valeur…]` | rapport d'évaluation : métriques, figures, graphe prédit (voir § Évaluer un modèle) |
 | `just cluster [smoke\|dev\|train\|train_noaug\|train_ref\|cv\|eval] [clé=valeur…]` | `sbatch/submit.sh` : copie du code sur le store, puis job SLURM `sbatch/<mode>.slurm` ; données lues dans `$DS` (voir § Cluster) |
 
@@ -341,6 +343,51 @@ Les scores globaux somment les comptes de tous les patches (un patch compte selo
 routes) ; `graph_f1_mean_per_patch` donne la moyenne simple. Seuls les pixels avec image comptent.
 `pr.png` et `best_thresholds` indiquent les seuils qui maximisent le F1 de chaque sortie, à
 reporter dans `eval.*` (ou à l'inférence) plutôt que de garder 0.5. Pas encore d'APLS (CP10).
+
+## Améliorer un entraînement
+
+Un levier à la fois, comparé sur le même code à un run de même longueur. Les premiers runs :
+`train` contre `train_noaug` mesure l'apport des augmentations ; `train_ref` situe l'ancienne
+recette.
+
+```bash
+just cluster train_ref ; just cluster train ; just cluster train_noaug
+just cluster eval $DS/runs/<run>                                             # fold 0, pour chaque run
+FOLDS=ext_test just cluster eval $DS/runs/<run> 'data.val_folds=[ext_test]'  # hors Bretagne
+just compare $DS/runs/samroad_ref_<job> $DS/runs/samroad_<job> $DS/runs/samroad_noaug_<job>
+```
+
+`just compare` donne un run par colonne : les scores de `metrics.json` (meilleur checkpoint), puis
+ceux de chaque rapport `eval_<folds>/` (`eval_0.graph_f1`, `eval_ext_test.graph_f1`, F1 au
+meilleur seuil `*_best_f1`…) ; `--out f.csv` l'enregistre. Un dossier de validation croisée y
+compte pour la moyenne de ses folds. Les courbes se comparent dans ClearML ou TensorBoard.
+
+Règles de décision :
+
+- choisir sur le fold 0 (`val_select`, puis `graph_f1` du rapport) ; `ext_test` contrôle la
+  généralisation ; le fold `test` ne sert qu'une fois, à la fin ;
+- bruit : relancer le meilleur run avec `seed=43`. Un écart plus petit que celui entre ces deux
+  runs n'est pas un gain. Chiffre final : `just cluster cv` (moyenne ± écart-type) ;
+- vérifier une fois que `val_select` classe 2 ou 3 checkpoints d'un run long comme le
+  `graph_f1` de `just evaluate <ckpt>` ;
+- noter job id, durée, it/s et scores au §7 du ROADMAP.
+
+| Symptôme | Levier |
+| --- | --- |
+| `val_select` monte encore à la dernière époque | allonger : `trainer.max_epochs` (~40 h d'après l'it/s mesuré), `data.samples_per_epoch` |
+| `train_loss` baisse, `val_select` stagne ou baisse | régulariser : `augment.*` plus fort, `optim.weight_decay`, `optim.ema_decay=0.999` |
+| pics de loss ou NaN | `optim.warmup_frac` plus long, `+trainer.gradient_clip_val=1.0` |
+| `road_iou` ≈ 0 à 0.5 mais `road_ap` correct | seuils seulement (`best_thresholds` du rapport) ; si cela persiste, labels (ROADMAP CP14) |
+| `topo_f1` haut, `graph_f1` bas | masques et carrefours (seuils, NMS), pas TopoNet |
+| GPU sous-utilisés | `data.num_workers`, `data.batch_size=8` |
+
+Ordre des leviers suivants : batch 8, longueur, EMA, weight decay et montée, puis données et
+labels (ROADMAP CP8c, CP14, CP11).
+
+**EMA** (`optim.ema_decay=0.999`, désactivée par défaut) : moyenne exponentielle des poids
+(callback Lightning), gardée sur le GPU (~0.4 Go de plus pour ViT-B). La validation, le choix des
+checkpoints et `metrics.json` utilisent la moyenne ; le checkpoint la contient dans `state_dict`
+(lue telle quelle par `just evaluate`) et garde les poids courants pour la reprise.
 
 ## Tests
 
