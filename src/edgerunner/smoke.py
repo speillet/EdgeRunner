@@ -57,13 +57,15 @@ def main() -> None:
         ds = dl.dataset
         assert isinstance(ds, IGNSamRoadDataset)
         n = min(a.n, len(ds))
-        t0, empty, points, pos = time.time(), 0, [], []
+        t0, empty, points, pos, road, kp = time.time(), 0, [], [], [], []
         for i in range(n):
             item = ds[i]
             v = item["valid"]
             empty += int(not v.any())
             points.append(item["graph_points"].shape[0] if v.any() else 0)
             pos.append(item["connected"][v].float().mean().item() if v.any() else np.nan)
+            road.append(item["road_mask"].float().mean().item())
+            kp.append(item["keypoint_mask"].float().mean().item())
             if i < a.overlays:
                 overlay(
                     item,
@@ -73,7 +75,8 @@ def main() -> None:
         print(
             f"{name}: {(time.time() - t0) / max(n, 1) * 1e3:.0f} ms/sample (1 process), "
             f"{empty}/{n} patches without road, {np.mean(points):.0f} graph points/patch, "
-            f"{np.nanmean(pos):.2f} of valid pairs connected"
+            f"{np.nanmean(pos):.2f} of valid pairs connected, "
+            f"{100 * np.mean(road):.2f} % road pixels, {100 * np.mean(kp):.3f} % keypoint pixels"
         )
 
     if a.batches:
