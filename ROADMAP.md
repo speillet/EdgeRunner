@@ -23,14 +23,17 @@
   réécrit (planning du LR, AdamW, bf16, sélection du checkpoint sans seuil, run long), CP8b
   (augmentations couleur + miroir), CP8c (zones hors Bretagne et anciens millésimes), CP14
   (labels du masque route, second temps), remarque ajoutée en CP11.
-- **Premier jet de CP8 et CP8b (2026-12-07)**, branche `feat/training-recipe`, écrit **sans
-  aucune exécution** (pas d'environnement sur la machine) : ni `just test`, ni `just dev`, ni
-  pyright n'ont tourné. Tests écrits mais jamais lancés.
+- **CP8 et CP8b (2026-12-07)**, branche `feat/training-recipe` fusionnée dans `main` : premier
+  jet écrit sans exécution, puis **validé le soir même sur le toy, sans correction** (tests,
+  `just dev`, entraînement avec les poids SAM, jobs SLURM simulés en DDP à 3 rangs : voir §7).
+  **Jamais lancé sur le cluster.** Jobs des premiers runs : `sbatch/train.slurm` (recette
+  complète), `train_noaug.slurm` (sans augmentations), `train_ref.slurm` (référence courte).
 - **Prochain** :
-  1. Faire passer `just test` et `just dev` sur le premier jet de **CP8** / **CP8b**, corriger,
-     puis cocher leurs critères « Fini quand » qui se vérifient sur le toy.
-  2. **CP7** sur le cluster (validation sur vraies dalles), puis le run long de CP8.
-  3. **CP8c** commence par l'inventaire du store interne IGN, à faire avec l'utilisateur.
+  1. **Sur le cluster** (étapes de CP7, puis runs de CP8) : `setup_env.sh`, `smoke`, `dev`,
+     puis `train`, `train_noaug` et `train_ref`. Reporter au §7 : it/s et mémoire des A40,
+     part de pixels route / carrefours (stats smoke), scores des trois runs. Choisir ensuite
+     `trainer.max_epochs` du run long (~40 h) d'après le it/s mesuré.
+  2. **CP8c** commence par l'inventaire du store interne IGN, à faire avec l'utilisateur.
   Sans accès au cluster ni au store : **CP9** (inférence sur dalle entière) sur le jeu toy.
 - **Git** : branche `main` sur github.com/speillet/EdgeRunner, un commit par élément du dépôt
   (`git log --reverse --oneline` se lit comme une visite guidée). Nouveaux commits : seulement
@@ -99,11 +102,11 @@ just toy && just dev         # exit 0
 | `src/edgerunner/smoke.py` | Overlays PNG, stats des labels, débit du DataLoader |
 | `src/edgerunner/cv.py` | Synthèse de la validation croisée : `fold*/metrics.json` → `cv_summary.csv` (moyenne, écart-type) |
 | `configs/train.yaml` | **La** config : `data_root`, `gsd`, `patch_size`, sections `data`, `model` (clés amont), `trainer` |
-| `Justfile` | `setup`, `submodules`, `toy`, `test`, `fmt`, `dev`, `train`, `smoke`, `index`, `cv-report`, `cluster [smoke\|dev\|train\|cv]` |
+| `Justfile` | `setup`, `submodules`, `toy`, `test`, `fmt`, `dev`, `train`, `smoke`, `index`, `cv-report`, `cluster [smoke\|dev\|train\|train_noaug\|train_ref\|cv\|eval]` |
 | `.github/workflows/ci.yml` | CI : `just submodules`, `uv sync --locked --extra clearml`, `just test`, hooks pre-commit |
 | `.pre-commit-config.yaml` | hooks : YAML/TOML, fin de fichier, espaces, gros fichiers, ruff check + format (version de uv.lock) |
 | `LICENSE`, `CITATION.cff` | MIT ; citation du dépôt + SAM-Road + Segment Anything |
-| `sbatch/{smoke,dev,train,cv}.slurm`, `common.sh`, `stage_data.sh` | Un job SLURM par fichier ; partie commune (env, index, copie) ; copie NVMe testable séparément |
+| `sbatch/{smoke,dev,train,train_noaug,train_ref,cv,eval}.slurm`, `common.sh`, `stage_data.sh` | Un job SLURM par fichier (`train_noaug`, `train_ref` : le job de `train` avec d'autres réglages) ; partie commune (env, index, copie) ; copie NVMe testable séparément |
 
 ## 3. Contrats à ne pas casser
 
@@ -186,10 +189,12 @@ just toy && just dev         # exit 0
      `geometry` (binaire ou extension Parquet GEOMETRY, gérée par `_wkb`) et présence de `bbox`.
   4. Faire relire les overlays par l'utilisateur : masques sur les routes (décalage BD TOPO d'environ
      2.5 m attendu), keypoints aux carrefours, rien sur les ponts.
-  5. `just cluster dev` (1 nœud × 3 A40), puis `just cluster train`.
+  5. `just cluster dev` (1 nœud × 3 A40), puis les premiers runs de CP8 : `just cluster train`,
+     `just cluster train_noaug`, `just cluster train_ref`.
 - **Fini quand** : overlays validés ; débit en échantillons/s mesuré depuis le NVMe et ≥ besoin
-  des GPU (3 × batch × it/s par nœud) ; taux de patchs sans route noté ; run DEV terminé avec le
-  code 0 ; tâche ClearML visible. Chiffres reportés au §7.
+  des GPU (3 × batch × it/s par nœud) ; taux de patchs sans route et part de pixels route /
+  carrefours notés (stats smoke) ; run DEV terminé avec le code 0 ; tâche ClearML visible.
+  Chiffres reportés au §7.
 
 ### CP8 — Recette d'entraînement et entraînement long
 - **Constat (revue du 2026-12-07)** : avec les défauts, 10 époques × 20 000 patches font
@@ -223,6 +228,12 @@ just toy && just dev         # exit 0
 - **Évaluer aussi sur `ext_test`** (mesure de généralisation de CP8b et CP8c) : la copie NVMe
   ne prend que `bdtopo/bretagne` et `FOLDS` vaut 0–4 par défaut. Copier aussi
   `bdtopo/annot_depts/troncon` et permettre `FOLDS=ext_test` au job d'évaluation.
+- **Premiers runs** (jobs du 2026-12-07, 1 nœud × 3 A40 chacun, comparés par `metrics.json`
+  puis par `eval`) : `train.slurm` (recette complète, 24 époques), `train_noaug.slurm` (la même
+  sans couleur ni miroir : ablation de CP8b), `train_ref.slurm` (10 époques, Adam sans weight
+  decay ni montée, sans augmentation : proche de l'ancienne recette, mais en cosinus). 24
+  époques ≈ une nuit selon une **estimation** (A2000 : 1.65 it/s en batch 1 ; A40 supposée
+  ~3 fois plus rapide, soit 18–27 min par époque de 1 666 pas) : à remplacer par la mesure.
 - **Run long** : mesurer it/s et occupation GPU sur les premières époques (CP7), puis choisir
   `trainer.max_epochs` pour ~40 h ; batch par GPU 4, puis 8 si la mémoire le permet. Une
   reprise avec la même config retrouve la même courbe de LR.
@@ -230,6 +241,9 @@ just toy && just dev         # exit 0
 - **Fini quand** : tests du planning (montée, fin du cosinus, reprise) ; `just test` et
   `just dev` passent ; run long sans NaN, courbe de LR conforme dans TensorBoard, meilleur
   checkpoint choisi sur `val_select` ; job id, durée, it/s, scores fold 0 et `ext_test` au §7.
+  *Vérifié sur le toy le 2026-12-07* : tests du planning, `just test`, `just dev`, courbe de
+  LR conforme dans TensorBoard, checkpoint choisi sur `val_select`, reprise (même LR aux
+  mêmes pas). Reste le cluster.
 - **Piège** : si DDP signale des paramètres inutilisés (variantes `FREEZE_ENCODER`, LoRA,
   `TOPONET_VERSION`), passer `trainer.strategy=ddp_find_unused_parameters_true`.
 
@@ -252,6 +266,8 @@ just toy && just dev         # exit 0
 - **Fini quand** : test des 8 orientations sur le modèle de `test_points_follow_rotation` ;
   tests de la couleur (forme, plage 0–255, nodata à 0, rien en validation) ; ablation avec /
   sans augmentations à recette CP8 égale, scores fold 0 et `ext_test` au §7.
+  *Vérifié sur le toy le 2026-12-07* : tests des orientations et de la couleur, image
+  `train/augmented`. Reste l'ablation : `train.slurm` contre `train_noaug.slurm`.
 
 ### CP8c — Zones hors Bretagne et anciens millésimes
 - **Constat** : l'entraînement ne voit que 4 départements bretons ; `ext_test` couvre 14 autres
@@ -391,6 +407,12 @@ just toy && just dev         # exit 0
   s'évaluent toujours (`lr_milestones` / `lr_gamma` acceptés et ignorés) mais ne se
   **reprennent** pas (`ckpt_path`) : groupes d'optimiseur et scheduler différents. Le planning
   se calcule sur `trainer.max_epochs` : le changer à la reprise change la courbe.
+- Hydra refuse un `=` dans une valeur non citée : `ckpt_path=…/epoch=05-val_select=0.8234.ckpt`
+  échoue (`mismatched input '='`). Reprendre depuis `last.ckpt`, ou citer la valeur :
+  `'ckpt_path="…/epoch=05-val_select=0.8234.ckpt"'`.
+- Toy : `topo_f1` plafonne vers 0.87 sur le fold 0 (4 patches) alors qu'il vaut 1.00 sur les
+  dalles d'entraînement, apprises par cœur. Il ne dit rien d'une recette, et `val_select` y
+  suit surtout son bruit : juger le toy sur `road_ap` et `keypoint_ap`.
 - Proxy du cluster : ClearML a besoin de ses hôtes dans `no_proxy` ; NCCL a besoin de
   `NCCL_IB_DISABLE=1` et `NCCL_SOCKET_IFNAME=bond0` (déjà dans le sbatch).
 - Cluster (2026-12-05) : un job soumis depuis `/home/SPeillet/EdgeRunner` échoue avant toute sortie
@@ -417,3 +439,4 @@ just toy && just dev         # exit 0
 | 2026-12-06 | Évaluation | Copilot (Claude Opus) | `edgerunner.evaluate` (`just evaluate`, `sbatch/eval.slurm`) : checkpoint chargé sans les poids SAM du nœud d'entraînement, graphe par patch (`models/inference.py`, réécriture de `infer_one_img`), scores du graphe à tolérance, des masques et de TopoNet (`metrics.py`), report.html + figures + GeoPackage L93 (`report.py`). Revalidation finale du meilleur checkpoint retirée de TensorBoard (fausse chute des courbes). Toy (256 px, 0.8 m, 4 époques en local) : IoU route 0.678 et topo F1 0.872 identiques à la validation Lightning, graphe F1 0.933 ; sommets géoréférencés à ±1 px des routes peintes ; 72 tests, pyright 0 erreur ; `eval.slurm` simulé hors SLURM. |
 | 2026-12-07 | Planification | Claude (Opus) | Revue de la recette : ~10 passages et ~17 k pas sur ~3 400 km² (sam_road CityScale : ~170 passages, 25 k pas), durée estimée 3–5 h pour 48 h de budget, `lr_milestones` en époques absolues. Décidé avec l'utilisateur : CP8 réécrit (warmup + cosinus, AdamW, bf16, sélection sur AP / topo F1, run long), CP8b (couleur + miroir), CP8c (store interne IGN, `ext_test` exclu, anciens millésimes), CP14 (labels du masque, second temps), remarque en CP11. Aucun code. |
 | 2026-12-07 | CP8, CP8b (premier jet) | Claude (Opus) | Branche `feat/training-recipe`, **rien d'exécuté** (pas d'environnement) : `optim` (AdamW, montée + cosinus par pas, `models/schedule.py`), `bf16-mixed`, `road_ap` / `keypoint_ap` et `val_select` pour `ModelCheckpoint`, BD TOPO de toutes les régions copiée sur le NVMe (éval `ext_test`), `data.flip` (miroir) et `augment` (couleur sur GPU, `data/augment.py`), image `train/augmented` ; tests ajoutés (`test_schedule.py`, `test_augment.py`, miroir) jamais lancés. |
+| 2026-12-07 | CP8, CP8b (toy), jobs des runs | Claude (Fable) | Premier jet validé **sans correction** : 91 tests, ruff, formatage, pyright ; `just dev` (512 px, poids SAM réels, GPU 4 Go, bf16). Toy 256 px / 0.8 m, 6 époques × 400 patches : AP route 0.57 → 0.88, AP carrefours 0.37 → 0.72, IoU route 0.76 et graphe F1 0.94 sur le fold 0 ; courbe de LR conforme, 6 groupes d'optimiseur. Jobs simulés de bout en bout hors SLURM (faux `sbatch` et `srun`, store factice, CPU) : `submit.sh`, copie NVMe, DDP à 3 rangs pour `dev`, `train`, `train_noaug`, `train_ref`, puis `eval` et une reprise (même LR aux mêmes pas). Ajouts : `sbatch/train_noaug.slurm` et `train_ref.slurm`, 24 époques dans `train.slurm`, dossier `$DS/runs/<RUN_NAME>_<job>`, `SRUN_CPUS_PER_TASK` (Slurm ≥ 22.05 : `srun` n'hérite plus de `--cpus-per-task`), part de pixels route / carrefours dans smoke (toy : 7.9 % / 0.33 %). **Non vérifié** : vrai SLURM, NCCL, mémoire et it/s des A40, lecture de la BD TOPO réelle. |
