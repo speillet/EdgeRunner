@@ -32,8 +32,9 @@ from .schedule import decay_groups, lr_factor, warmup_steps
 SAMRoad = sam_model().SAMRoad
 log = logging.getLogger(__name__)
 
-# keys of the `optim` config section (AdamW and LR schedule)
-OPTIM = {"weight_decay": 0.05, "warmup_frac": 0.03, "min_lr_factor": 0.01}
+# keys of the `optim` config section (AdamW and LR schedule); ema_decay is read by
+# edgerunner.train (EMA callback), not here
+OPTIM = {"weight_decay": 0.05, "warmup_frac": 0.03, "min_lr_factor": 0.01, "ema_decay": None}
 AP_THRESHOLDS = 100  # binned AP: constant memory over the whole validation set
 AP_MAX_PIXELS = 1 << 20  # per batch and mask; a regular stride beyond
 
