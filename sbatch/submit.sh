@@ -22,6 +22,13 @@ mkdir -p "$CODE"
 # no perms or times: the store refuses chmod and utime (its files belong to the mount's account)
 rsync -rl --delete --no-perms --no-times --exclude-from=.gitignore ./ "$CODE/"
 if [ -f .env ]; then set -a; source .env; set +a; fi
+# Slurm logs (#SBATCH --output=logs/...) go to the copy's logs/: jobs cannot write in /home. The
+# clone's logs/ becomes a link to it; /logs in .gitignore keeps rsync and git off both.
+mkdir -p "$CODE/logs"  # before sbatch, which does not create it
+if [ -L logs ] || rmdir logs 2>/dev/null || [ ! -e logs ]; then
+  ln -sfn "$CODE/logs" logs
+else
+  echo "logs/ is not empty: Slurm logs in $CODE/logs" >&2
+fi
 cd "$CODE"
-mkdir -p "$(sed -n 's|^#SBATCH --output=\(.*\)/[^/]*$|\1|p' "sbatch/$mode.slurm")"  # before sbatch
 sbatch "sbatch/$mode.slurm" "$@"

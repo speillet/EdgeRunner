@@ -5,7 +5,7 @@ __pycache__/
 /outputs/
 /checkpoints/
 /data/
-/logs/
+/logs
 /lightning_logs/
 .pytest_cache/
 .ruff_cache/
