@@ -387,6 +387,10 @@ just toy && just dev         # exit 0
 
 - Le sous-module `sam` de sam_road est déclaré en SSH : forcer l'URL https après **chaque** clone
   (config git locale, non versionnée).
+- Clone sans sous-modules (`git clone` sans `just submodules`) : `rsync --delete` de `submit.sh`
+  vidait le sam_road de la copie, sauf les `__pycache__/` exclus, et les jobs du 2026-12-09
+  (7098–7100) sont morts sur `No module named 'graph_utils'`. `submit.sh` refuse désormais de
+  soumettre, et `_sam_road.py` vérifie des fichiers, plus des dossiers.
 - `sam/segment_anything/predictor.py` importe `segment_anything` en absolu, donc les deux
   dossiers doivent être sur le `sys.path` (déjà fait dans `_sam_road.py`).
 - `model.py` amont importe `wandb` au chargement : `sam_model()` injecte un module vide si wandb

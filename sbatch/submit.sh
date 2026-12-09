@@ -13,6 +13,10 @@ mode=${1:-}
   echo "usage: bash sbatch/submit.sh <mode> [key=value...], modes:" \
     "$(ls sbatch/*.slurm | sed 's|.*/||; s|\.slurm$||' | paste -sd' ')" >&2; exit 1; }
 shift
+# the copy's sam_road comes from here: from an empty submodule, rsync --delete would empty it too
+for f in third_party/sam_road/graph_utils.py third_party/sam_road/sam/segment_anything/__init__.py; do
+  [ -f "$f" ] || { echo "missing $f: just submodules (or bash sbatch/setup_env.sh)" >&2; exit 1; }
+done
 CODE=${CODE:-/mnt/stores/store-DAI/tmp/speillet/EdgeRunner}
 # rsync --delete removes everything else: only into a previous copy or an empty directory
 if [ -n "$(ls -A "$CODE" 2>/dev/null)" ] && [ ! -d "$CODE/.git" ]; then

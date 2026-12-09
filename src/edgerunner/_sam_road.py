@@ -18,10 +18,12 @@ from types import ModuleType
 SAM_ROAD_DIR = Path(
     os.environ.get("SAM_ROAD_DIR", Path(__file__).resolve().parents[2] / "third_party" / "sam_road")
 )
+# files, not folders: rsync of an empty submodule (sbatch/submit.sh) can leave __pycache__/ behind
+REQUIRED = ("graph_utils.py", "sam/segment_anything/__init__.py")
 
 
 def _setup() -> None:
-    if not (SAM_ROAD_DIR / "sam" / "segment_anything").is_dir():
+    if not all((SAM_ROAD_DIR / f).is_file() for f in REQUIRED):
         raise ImportError(
             f"sam_road submodule missing or incomplete in {SAM_ROAD_DIR}. Run:\n"
             "  git submodule update --init third_party/sam_road\n"
