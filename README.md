@@ -258,7 +258,9 @@ variable d'environnement), prend l'index officiel s'il existe dans `$DS/index`, 
 reconstruit dans le dossier du run, copie les COG des folds 0–4 (`FOLDS=…` pour d'autres) et la
 BD TOPO de toutes les régions de `$DS/bdtopo/*/troncon` sur le NVMe du nœud (copie
 incrémentale, longue la première fois) et écrit tout dans `$DS/runs/samroad_<job>`. Journal SLURM :
-`/mnt/stores/store-DAI/tmp/speillet/logs/<job>_<id>.out` (créé par `submit.sh` avant `sbatch`).
+`logs/<job>_<id>.out` du clone. Les jobs ne pouvant pas écrire dans /home, il est écrit dans le
+`logs/` de la copie, et `submit.sh` fait du `logs/` du clone un lien vers ce dossier (s'il est
+vide ; sinon il le laisse et le signale).
 ClearML est activé par défaut (`CLEARML=0` pour le couper).
 
 **Runs de la recette** : `train`, `train_noaug` et `train_ref` sont le même job (1 nœud × 3 A40)

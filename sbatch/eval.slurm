@@ -11,7 +11,7 @@
 #SBATCH --cpus-per-task=12
 #SBATCH --mem=96G
 #SBATCH --time=04:00:00
-#SBATCH --output=/mnt/stores/store-DAI/tmp/speillet/logs/%x_%j.out
+#SBATCH --output=logs/%x_%j.out
 
 RUN=${1:?usage: bash sbatch/submit.sh eval <run dir> [key=value...]}
 shift

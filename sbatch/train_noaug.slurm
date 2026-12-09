@@ -13,7 +13,7 @@
 #SBATCH --cpus-per-task=12
 #SBATCH --mem=400G
 #SBATCH --time=48:00:00
-#SBATCH --output=/mnt/stores/store-DAI/tmp/speillet/logs/%x_%j.out
+#SBATCH --output=logs/%x_%j.out
 
 RUN_NAME=${RUN_NAME:-samroad_noaug}
 source "$SLURM_SUBMIT_DIR/sbatch/common.sh"
