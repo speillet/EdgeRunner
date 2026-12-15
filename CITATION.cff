@@ -21,6 +21,20 @@ references:
     notes: "CVPR 2024 Workshops (SG2RL). Code: https://github.com/htcr/sam_road (MIT)"
     url: "https://arxiv.org/abs/2403.16051"
   - type: article
+    title: "Towards Satellite Image Road Graph Extraction: A Global-Scale Dataset and A Novel Method"
+    authors:
+      - {family-names: Yin, given-names: Pan}
+      - {family-names: Li, given-names: Kaiyu}
+      - {family-names: Cao, given-names: Xiangyong}
+      - {family-names: Yao, given-names: Jing}
+      - {family-names: Liu, given-names: Lei}
+      - {family-names: Bai, given-names: Xueru}
+      - {family-names: Zhou, given-names: Feng}
+      - {family-names: Meng, given-names: Deyu}
+    year: 2024
+    notes: "SAM-Road++. Code: https://github.com/earth-insights/samroadplus (no license declared, not included)"
+    url: "https://arxiv.org/abs/2411.16733"
+  - type: article
     title: "Segment Anything"
     authors:
       - {family-names: Kirillov, given-names: Alexander}
