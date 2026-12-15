@@ -1,7 +1,9 @@
 # Audit de la phase 1 — SAM-Road++ (2026-12-15)
 
-Audit demandé par la [ROADMAP](../ROADMAP.md), phase 1 et « First action ». Aucun job GPU n'a été
-lancé. Le code amont a été cloné et lu hors du dépôt, sans rien exécuter.
+Audit demandé par la feuille de route SAM-Road++
+([archivée](archive/ROADMAP_SAM-Road++.md)), phase 1 et « First action ».
+Ses conclusions restent les prérequis de la [ROADMAP](../ROADMAP.md) actuelle (phase 0).
+Aucun job GPU n'a été lancé. Le code amont a été cloné et lu hors du dépôt, sans rien exécuter.
 
 ## Verdict
 
