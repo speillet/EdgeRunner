@@ -7,11 +7,14 @@ de la BD TOPO **à la volée**. Le dépôt prépare l'adaptation de
 [SAM-Road++](https://github.com/earth-insights/samroadplus) (CVPR 2025) aux données IGN, par
 expériences reproductibles sur le cluster SLURM.
 
-- Feuille de route : [ROADMAP.md](ROADMAP.md) (cases cochées = fait, avec la preuve).
-- Audit de la phase 1 (SAM-Road++, licences, prérequis manquants) :
+- Feuille de route : [ROADMAP.md](ROADMAP.md) (boucle autoresearch sur Slurm, wiki au format
+  OKF, graph F1 à 5 m à maximiser).
+- Audit de SAM-Road++ (licences, prérequis manquants) :
   [docs/audit_phase1.md](docs/audit_phase1.md).
-- Ancienne feuille de route (SAM-Road, journal des runs jusqu'au 2026-12-15) :
-  [docs/archive/ROADMAP_SAM-Road.md](docs/archive/ROADMAP_SAM-Road.md).
+- Feuilles de route précédentes : SAM-Road++ Autoresearch HPC
+  ([docs/archive/ROADMAP_SAM-Road++.md](docs/archive/ROADMAP_SAM-Road++.md)) et SAM-Road, avec le
+  journal des runs jusqu'au 2026-12-15
+  ([docs/archive/ROADMAP_SAM-Road.md](docs/archive/ROADMAP_SAM-Road.md)).
 
 `main` ne garde que ce qui sert à exploiter les données IGN et le cluster : lecture des COG et
 de la BD TOPO, labels, folds géographiques, métriques, jobs SLURM. Le modèle SAM-Road,
@@ -65,7 +68,7 @@ EdgeRunner/
 │   ├── submit.sh                     copie du code sur le store puis sbatch (les jobs ne lisent pas /home)
 │   └── requirements.txt              versions et hashes de uv.lock pour l'env conda (généré par pre-commit)
 ├── third_party/sam_road/        submodule htcr/sam_road (MIT), figé, jamais modifié
-├── docs/                        audit de la phase 1, ancienne feuille de route
+├── docs/                        audit de SAM-Road++, anciennes feuilles de route
 └── README.md, ROADMAP.md, LICENSE, CITATION.cff
 ```
 
