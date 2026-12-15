@@ -14,6 +14,7 @@ import lightning.pytorch as pl
 import torch
 from hydra.core.hydra_config import HydraConfig
 from lightning.pytorch.callbacks import (
+    EarlyStopping,
     EMAWeightAveraging,
     LearningRateMonitor,
     ModelCheckpoint,
@@ -74,6 +75,25 @@ def ema_callback(optim: Any, accelerator: str = "auto") -> EMAWeightAveraging | 
     return EMAWeightAveraging(device="cuda" if gpu else None, decay=float(decay))
 
 
+def early_stop_callback(stop: Any) -> EarlyStopping | None:
+    """Stops the run once `stop.monitor` has not improved for `stop.patience` validations (one per
+    epoch); none without a monitor.
+
+    The LR schedule still spans trainer.max_epochs: an early stop ends the run before the LR is
+    down. The checkpoints keep the best epoch on val_select, whatever the monitor.
+    """
+    if not stop or not stop.get("monitor"):
+        return None
+    return EarlyStopping(
+        monitor=stop["monitor"],
+        mode=stop.get("mode", "min"),
+        patience=int(stop["patience"]),
+        min_delta=float(stop.get("min_delta", 0.0)),
+        verbose=True,  # the log says when and why the run stopped
+        log_rank_zero_only=True,
+    )
+
+
 def score_best(
     trainer: pl.Trainer, model: pl.LightningModule, val_dl: DataLoader
 ) -> Mapping[str, float]:
@@ -114,9 +134,12 @@ def main(cfg: DictConfig) -> None:
         save_last=True,
     )
     callbacks = [ckpt, LearningRateMonitor("step")]
-    ema = ema_callback(cfg.optim, cfg.trainer.accelerator)
-    if ema is not None:
-        callbacks.append(ema)
+    for extra in (
+        ema_callback(cfg.optim, cfg.trainer.accelerator),
+        early_stop_callback(cfg.get("early_stop")),
+    ):
+        if extra is not None:
+            callbacks.append(extra)
     trainer = pl.Trainer(
         **plain(cfg.trainer),
         logger=TensorBoardLogger(out, name="tb", version="", default_hp_metric=False),

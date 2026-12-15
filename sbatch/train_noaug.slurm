@@ -17,4 +17,4 @@
 
 RUN_NAME=${RUN_NAME:-samroad_noaug}
 source "$SLURM_SUBMIT_DIR/sbatch/common.sh"
-run_train trainer.max_epochs=24 augment.color=false data.flip=false "$@"
+run_train trainer.max_epochs=80 augment.color=false data.flip=false "$@"
