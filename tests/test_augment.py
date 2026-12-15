@@ -31,6 +31,14 @@ def test_same_generator_same_images() -> None:
     assert torch.equal(a, b)
 
 
+def test_color_false_keeps_the_batch_identical() -> None:
+    rgb, valid = batch()
+    cfg = ColorJitter(color=False, p=1.0, blur_p=1.0)
+    out = color_jitter(rgb, valid, cfg, torch.Generator().manual_seed(1))
+    assert torch.equal(out, rgb)
+    assert torch.equal(rgb, batch()[0])  # input untouched
+
+
 def test_null_amplitudes_keep_the_images() -> None:
     rgb, valid = batch()
     cfg = ColorJitter(p=1.0, brightness=0, contrast=0, saturation=0, hue=0, gamma=0, blur_p=0)

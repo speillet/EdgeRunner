@@ -56,7 +56,11 @@ def color_jitter(
 
     Les tirages viennent de `generator` (CPU ; RNG global de torch si None). Les pixels sans
     image (`pixel_valid` faux, [B, H, W]) restent à 0, comme à l'inférence.
+
+    Si `cfg.color` est faux, le batch est rendu inchangé, sans couleur ni flou.
     """
+    if not cfg.color:
+        return rgb.contiguous().clone()
     out = []
     for img in rgb.permute(0, 3, 1, 2) / 255.0:
         if float(torch.rand((), generator=generator)) < cfg.p:
