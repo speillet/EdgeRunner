@@ -23,8 +23,22 @@ if [ -n "$(ls -A "$CODE" 2>/dev/null)" ] && [ ! -d "$CODE/.git" ]; then
   echo "$CODE is not a copy of EdgeRunner: choose another CODE" >&2; exit 1
 fi
 mkdir -p "$CODE"
-# no perms or times: the store refuses chmod and utime (its files belong to the mount's account)
-rsync -rl --delete --no-perms --no-times --exclude-from=.gitignore ./ "$CODE/"
+# no perms or times: the store refuses chmod and utime (its files belong to the mount's account).
+# rsync still sets the permissions of the files and directories it creates (new commit, branch):
+# their content is copied, but it ends with code 23. Only these attribute errors are tolerated.
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
+attrs='failed to set (permissions|times) on'
+rc=0
+rsync -rl --delete --no-perms --no-times --exclude-from=.gitignore ./ "$CODE/" 2>"$log" || rc=$?
+if [ "$rc" = 23 ] && grep -qE "$attrs" "$log" &&
+  ! grep -qvE "$attrs|^rsync error: some files/attrs were not transferred" "$log"; then
+  echo "rsync: attributes of $(grep -cE "$attrs" "$log") new files or directories refused by" \
+    "the store, content copied" >&2
+else
+  cat "$log" >&2
+  [ "$rc" = 0 ] || { echo "rsync to $CODE failed (code $rc): nothing submitted" >&2; exit "$rc"; }
+fi
 if [ -f .env ]; then set -a; source .env; set +a; fi
 # Slurm logs (#SBATCH --output=logs/...) go to the copy's logs/: jobs cannot write in /home. The
 # clone's logs/ becomes a link to it; /logs in .gitignore keeps rsync and git off both.

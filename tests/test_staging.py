@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -86,6 +87,70 @@ def test_submit_refuses_to_sync_into_a_foreign_directory(tmp_path: Path) -> None
     assert result.returncode == 1
     assert "not a copy of EdgeRunner" in result.stderr
     assert [p.name for p in foreign.iterdir()] == ["keep.txt"]
+
+
+# what rsync prints on the store for a new commit (2026-12-15): chmod refused, content copied
+REFUSED = (
+    'rsync: [generator] failed to set permissions on "{code}/.git/objects/4d": '
+    "Operation not permitted (1)\n"
+    'rsync: [receiver] failed to set permissions on "{code}/.git/objects/4d/.68aa71.q6elfw": '
+    "Operation not permitted (1)\n"
+    "rsync error: some files/attrs were not transferred (see previous errors) (code 23) at "
+    "main.c(1381) [sender=3.2.8]\n"
+)
+NO_SPACE = 'rsync: [receiver] write failed on "{code}/src/a.py": No space left on device (28)\n'
+
+
+@pytest.mark.parametrize(
+    ("rc", "errors", "submitted"),
+    [
+        (0, "", True),
+        (23, REFUSED, True),
+        (23, NO_SPACE + REFUSED, False),
+        (12, "rsync error: error in rsync protocol data stream (code 12)\n", False),
+    ],
+)
+def test_submit_tolerates_only_refused_attributes(
+    tmp_path: Path, rc: int, errors: str, submitted: bool
+) -> None:
+    """Code 23 of rsync submits only when every error is a refused chmod or utime."""
+    repo = Path(__file__).resolve().parents[1]
+    clone = tmp_path / "clone"  # submit.sh relinks the logs/ of its clone: not the real one
+    (clone / "sbatch").mkdir(parents=True)
+    shutil.copy(repo / "sbatch/submit.sh", clone / "sbatch")
+    (clone / "sbatch/dev.slurm").touch()
+    for f in ("graph_utils.py", "sam/segment_anything/__init__.py"):
+        (clone / "third_party/sam_road" / f).parent.mkdir(parents=True, exist_ok=True)
+        (clone / "third_party/sam_road" / f).touch()
+    (clone / ".gitignore").write_text("/logs\n")
+    code, fake_bin, calls = tmp_path / "store", tmp_path / "bin", tmp_path / "sbatch.txt"
+    fake_bin.mkdir()
+    (fake_bin / "rsync").write_text(f'#!/bin/bash\nprintf %s "$RSYNC_ERRORS" >&2\nexit {rc}\n')
+    (fake_bin / "sbatch").write_text('#!/bin/bash\necho "$PWD $*" > "$CALLS"\n')
+    for exe in fake_bin.iterdir():
+        exe.chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": f"{fake_bin}:{os.environ['PATH']}",
+        "CODE": str(code),
+        "RSYNC_ERRORS": errors.format(code=code),
+        "CALLS": str(calls),
+    }
+    result = subprocess.run(
+        ["bash", str(clone / "sbatch/submit.sh"), "dev", "seed=7"],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == (0 if submitted else rc), result.stderr
+    if submitted:
+        assert calls.read_text().split() == [str(code), "sbatch/dev.slurm", "seed=7"]
+    else:
+        assert not calls.exists() and "nothing submitted" in result.stderr
+    tolerated = rc == 23 and submitted
+    assert ("attributes of 2 new files" in result.stderr) == tolerated
+    assert ("failed to set permissions" in result.stderr) == (rc == 23 and not submitted)
+    assert ("No space left" in result.stderr) == ("No space left" in errors)
 
 
 def job_overrides(tmp_path: Path, mode: str) -> tuple[str, list[str]]:
