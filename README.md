@@ -1,9 +1,9 @@
-# EdgeRunner — branche SAM-Road++
+# EdgeRunner — SAM-Road++
 
 [![CI](https://github.com/speillet/EdgeRunner/actions/workflows/ci.yml/badge.svg)](https://github.com/speillet/EdgeRunner/actions/workflows/ci.yml)
 
 Extraction du réseau routier sur les orthophotos IGN BD ORTHO (COG 0.20 m), avec des labels tirés
-de la BD TOPO **à la volée**. Cette branche prépare l'adaptation de
+de la BD TOPO **à la volée**. Le dépôt prépare l'adaptation de
 [SAM-Road++](https://github.com/earth-insights/samroadplus) (CVPR 2025) aux données IGN, par
 expériences reproductibles sur le cluster SLURM.
 
@@ -13,10 +13,11 @@ expériences reproductibles sur le cluster SLURM.
 - Ancienne feuille de route (SAM-Road, journal des runs jusqu'au 2026-12-15) :
   [docs/archive/ROADMAP_SAM-Road.md](docs/archive/ROADMAP_SAM-Road.md).
 
-La branche ne garde que ce qui sert à exploiter les données IGN et le cluster : lecture des COG et
+`main` ne garde que ce qui sert à exploiter les données IGN et le cluster : lecture des COG et
 de la BD TOPO, labels, folds géographiques, métriques, jobs SLURM. Le modèle SAM-Road,
-l'entraînement Lightning et l'évaluation restent sur `main`. Ils seront remplacés par SAM-Road++
-une fois les prérequis de l'audit levés.
+l'entraînement Lightning et l'évaluation sont sur la branche `SAM-Road` (commit `d481854`, code
+des runs SAM-Road jusqu'au job 9281). Ils seront remplacés par SAM-Road++ une fois les prérequis
+de l'audit levés.
 
 ## Démarrage
 
@@ -186,9 +187,9 @@ Jobs : `bash sbatch/submit.sh <mode> [clé=valeur…]` (ou `just cluster <mode>`
 `0` ou `23` de rsync est accepté si toutes ses erreurs sont des droits ou dates refusés par le
 store. Les variables de `.env` passent au job par son environnement ; le fichier n'est pas copié.
 
-**Un job lit la copie à son démarrage** : soumettre depuis cette branche remplace le code de la
-copie, y compris pour les jobs de `main` encore en attente. Utiliser un autre `CODE=…` tant que
-des jobs de `main` attendent ou tournent.
+**Un job lit la copie à son démarrage** : soumettre remplace le code de la copie, y compris pour
+les jobs encore en attente soumis depuis une autre branche (`SAM-Road`). Utiliser un autre
+`CODE=…` tant que de tels jobs attendent ou tournent.
 
 ```bash
 bash sbatch/submit.sh smoke     # CPU : overlays, stats des labels, débit depuis le NVMe ($OUT/smoke)

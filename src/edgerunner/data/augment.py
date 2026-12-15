@@ -1,6 +1,6 @@
 """Augmentation de couleur d'un batch (tenseurs CPU ou GPU), sans SAM ni Lightning.
 
-À appliquer aux batchs d'entraînement seulement (sur la branche main, par
+À appliquer aux batchs d'entraînement seulement (sur la branche SAM-Road, par
 `SAMRoadModule.on_after_batch_transfer`) ; les labels ne changent pas. Le miroir, qui touche
 aussi les labels, est fait par le dataset.
 """
