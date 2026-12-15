@@ -2,7 +2,7 @@
 # Submits sbatch/<mode>.slurm from a copy of this clone on the store: jobs cannot read /home, and
 # git cannot write on the CIFS store (chmod refused), so the clone itself stays in /home.
 #   bash sbatch/submit.sh <mode> [key=value...]     (= just cluster <mode> ...)
-# Modes: smoke, dev, train, train_noaug, train_ref, cv, eval.
+# Modes: the sbatch/*.slurm files (smoke).
 # The copy (CODE) keeps .git for the provenance of the runs but not the ignored files (.env, .venv,
 # data...): the variables of .env reach the job through its environment. A job reads the copy when
 # it starts: submitting other code also changes the jobs still pending.
@@ -14,7 +14,7 @@ mode=${1:-}
     "$(ls sbatch/*.slurm | sed 's|.*/||; s|\.slurm$||' | paste -sd' ')" >&2; exit 1; }
 shift
 # the copy's sam_road comes from here: from an empty submodule, rsync --delete would empty it too
-for f in third_party/sam_road/graph_utils.py third_party/sam_road/sam/segment_anything/__init__.py; do
+for f in third_party/sam_road/graph_utils.py third_party/sam_road/dataset.py; do
   [ -f "$f" ] || { echo "missing $f: just submodules (or bash sbatch/setup_env.sh)" >&2; exit 1; }
 done
 CODE=${CODE:-/mnt/stores/store-DAI/tmp/speillet/EdgeRunner}

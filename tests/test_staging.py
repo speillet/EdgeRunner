@@ -79,7 +79,7 @@ def test_submit_refuses_to_sync_into_a_foreign_directory(tmp_path: Path) -> None
     foreign.mkdir()
     (foreign / "keep.txt").write_text("precious")
     result = subprocess.run(
-        ["bash", str(repo / "sbatch/submit.sh"), "dev"],
+        ["bash", str(repo / "sbatch/submit.sh"), "smoke"],
         env={**os.environ, "CODE": str(foreign)},
         capture_output=True,
         text=True,
@@ -118,8 +118,8 @@ def test_submit_tolerates_only_refused_attributes(
     clone = tmp_path / "clone"  # submit.sh relinks the logs/ of its clone: not the real one
     (clone / "sbatch").mkdir(parents=True)
     shutil.copy(repo / "sbatch/submit.sh", clone / "sbatch")
-    (clone / "sbatch/dev.slurm").touch()
-    for f in ("graph_utils.py", "sam/segment_anything/__init__.py"):
+    (clone / "sbatch/smoke.slurm").touch()
+    for f in ("graph_utils.py", "dataset.py"):
         (clone / "third_party/sam_road" / f).parent.mkdir(parents=True, exist_ok=True)
         (clone / "third_party/sam_road" / f).touch()
     (clone / ".gitignore").write_text("/logs\n")
@@ -137,14 +137,14 @@ def test_submit_tolerates_only_refused_attributes(
         "CALLS": str(calls),
     }
     result = subprocess.run(
-        ["bash", str(clone / "sbatch/submit.sh"), "dev", "seed=7"],
+        ["bash", str(clone / "sbatch/submit.sh"), "smoke", "seed=7"],
         env=env,
         capture_output=True,
         text=True,
     )
     assert result.returncode == (0 if submitted else rc), result.stderr
     if submitted:
-        assert calls.read_text().split() == [str(code), "sbatch/dev.slurm", "seed=7"]
+        assert calls.read_text().split() == [str(code), "sbatch/smoke.slurm", "seed=7"]
     else:
         assert not calls.exists() and "nothing submitted" in result.stderr
     tolerated = rc == 23 and submitted
@@ -153,46 +153,21 @@ def test_submit_tolerates_only_refused_attributes(
     assert ("No space left" in result.stderr) == ("No space left" in errors)
 
 
-def job_overrides(tmp_path: Path, mode: str) -> tuple[str, list[str]]:
-    """Run name and Hydra overrides that sbatch/<mode>.slurm hands to `run_train`."""
+def test_job_overrides_compose_with_the_data_config() -> None:
+    """A key of ARGS (sbatch/common.sh) missing from configs/data.yaml would only fail on the
+    cluster, at the start of the job: compose them here."""
+    from hydra import compose, initialize_config_dir
+
     repo = Path(__file__).resolve().parents[1]
-    (tmp_path / "sbatch").mkdir(exist_ok=True)
-    (tmp_path / "sbatch/common.sh").write_text(
-        'run_train() { printf "%s\\n" "${RUN_NAME:-samroad}" "$@"; }\n'
-    )
-    env = {k: v for k, v in os.environ.items() if k != "RUN_NAME"}
-    result = subprocess.run(
-        ["bash", str(repo / f"sbatch/{mode}.slurm"), "seed=7"],
-        env={**env, "SLURM_SUBMIT_DIR": str(tmp_path)},
+    args = subprocess.run(
+        ["bash", "-c", 'eval "$(grep "^ARGS=" sbatch/common.sh)"; printf "%s\\n" "${ARGS[@]}"'],
+        cwd=repo,
+        env={**os.environ, "NVME": "/nvme"},
         capture_output=True,
         text=True,
         check=True,
-    )
-    name, *overrides = result.stdout.splitlines()
-    return name, overrides
-
-
-def test_recipe_jobs_differ_only_by_their_settings(tmp_path: Path) -> None:
-    """A typo in the overrides of a job would only show on the cluster: compose them here."""
-    from hydra import compose, initialize_config_dir
-    from omegaconf import OmegaConf
-
-    configs = str(Path(__file__).resolve().parents[1] / "configs")
-    names, cfgs = {}, {}
-    for mode in ("train", "train_noaug", "train_ref"):
-        names[mode], overrides = job_overrides(tmp_path, mode)
-        assert overrides[-1] == "seed=7"  # overrides given at submission come last: they win
-        with initialize_config_dir(configs, version_base="1.3"):
-            cfgs[mode] = OmegaConf.to_container(compose("train", overrides=overrides))
-    assert names == {"train": "samroad", "train_noaug": "samroad_noaug", "train_ref": "samroad_ref"}
-
-    full, noaug, ref = cfgs["train"], cfgs["train_noaug"], cfgs["train_ref"]
-    assert full["augment"]["color"] and full["data"]["flip"] and full["optim"]["weight_decay"] > 0
-    # the ablation: same length and optimizer, augmentations off
-    assert not noaug["augment"]["color"] and not noaug["data"]["flip"]
-    noaug["augment"]["color"], noaug["data"]["flip"] = True, True
-    assert noaug == full
-    # the reference: shorter, plain Adam from the full LR, augmentations off
-    assert ref["trainer"]["max_epochs"] < full["trainer"]["max_epochs"]
-    assert ref["optim"]["weight_decay"] == ref["optim"]["warmup_frac"] == 0
-    assert not ref["augment"]["color"] and not ref["data"]["flip"]
+    ).stdout.splitlines()
+    assert args and args[0] == "data_root=/nvme"
+    with initialize_config_dir(str(repo / "configs"), version_base="1.3"):
+        cfg = compose("data", overrides=[*args, "seed=7"])
+    assert cfg.data_root == "/nvme" and cfg.seed == 7

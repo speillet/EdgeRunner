@@ -1,0 +1,41 @@
+# EdgeRunner: IGN data (BD ORTHO COGs + BD TOPO) turned into SAM-Road style patches and labels.
+# Read by edgerunner.smoke; override any key on the command line:
+#   just smoke data_root=/var/nvme/me/edgerunner data.num_workers=10
+# Distances are in metres; ${px:m,${gsd}} converts them to pixels at the run GSD.
+
+data_root: data            # index/{tiles,windows}.parquet, cog/<uri>, bdtopo/troncon/dept=XX/
+gsd: 0.4                   # m/px of the patches (COG overviews do the resampling)
+patch_size: 1024           # 1024 px at 0.4 m = 410 m = one 2048 px eval window
+neighbor_radius_m: 64      # topology neighbourhood (sam_road: 64 px at 1 m/px)
+seed: 42
+
+data:
+  train_folds: ["1", "2", "3", "4"]   # road_graph_extractor split (edgerunner.data.index):
+  val_folds: ["0"]                    # folds test / ext_test are never trained on
+  batch_size: 4
+  num_workers: 8
+  samples_per_epoch: 20000
+  val_max_patches: 1000    # fixed subset of the val patches
+  flip: true               # train: random mirror after the rot90 (8 orientations)
+  labels:                  # more keys: edgerunner/data/labels.py LabelConfig
+    margin_m: ${neighbor_radius_m}
+    road_width_m: 3.0      # null: BD TOPO carriageway width
+    keypoint_radius_m: 3.0
+
+augment:                   # colour of the training batches (edgerunner/data/augment.py)
+  color: true              # false: no colour augmentation
+  p: 0.8                   # share of images whose colours change
+  brightness: 0.2          # factor in [1 - x, 1 + x]
+  contrast: 0.2
+  saturation: 0.2
+  hue: 0.02                # share of the hue circle, in [-x, x]
+  gamma: 0.2               # gamma in [1 - x, 1 + x]
+  blur_p: 0.1              # share of images blurred
+  blur_sigma: 1.0          # max std of the gaussian blur, in patch pixels
+
+upstream:                  # keys of the upstream config read by its graph label generator
+  PATCH_SIZE: ${patch_size}            # (same names in SAM-Road and SAM-Road++)
+  TOPO_SAMPLE_NUM: 512
+  ROAD_NMS_RADIUS: ${px:16,${gsd}}
+  NEIGHBOR_RADIUS: ${px:${neighbor_radius_m},${gsd}}
+  MAX_NEIGHBOR_QUERIES: 16

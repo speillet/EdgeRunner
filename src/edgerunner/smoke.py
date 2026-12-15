@@ -10,16 +10,36 @@ from __future__ import annotations
 import argparse
 import time
 from pathlib import Path
+from typing import Any, cast
 
 import cv2
 import numpy as np
 from hydra import compose, initialize_config_dir
+from omegaconf import DictConfig, OmegaConf
+from torch.utils.data import DataLoader
 
-from .data.dataset import IGNSamRoadDataset
+from .data.dataset import IGNSamRoadDataset, make_loaders
 from .data.types import Sample
-from .train import build_loaders
 
 CONFIGS = Path(__file__).resolve().parents[2] / "configs"
+
+
+def load_config(overrides: list[str] | None = None) -> DictConfig:
+    """configs/data.yaml with Hydra overrides (key=value)."""
+    with initialize_config_dir(str(CONFIGS), version_base="1.3"):
+        return compose("data", overrides=overrides or [])
+
+
+def plain(node: Any) -> dict[str, Any]:
+    """Config node → resolved plain dict."""
+    return cast(dict[str, Any], OmegaConf.to_container(node, resolve=True))
+
+
+def build_loaders(cfg: DictConfig) -> tuple[DataLoader, DataLoader]:
+    """Train loader (random windows of the train folds) and val loader (eval windows)."""
+    return make_loaders(
+        cfg.data_root, plain(cfg.upstream), gsd=cfg.gsd, seed=cfg.seed, **plain(cfg.data)
+    )
 
 
 def overlay(item: Sample, path: Path, max_side: int = 1024) -> None:
@@ -49,8 +69,7 @@ def main() -> None:
     a = p.parse_intermixed_args()  # options may follow the overrides (sbatch/smoke.slurm)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    with initialize_config_dir(str(CONFIGS), version_base="1.3"):
-        cfg = compose("train", overrides=a.overrides)
+    cfg = load_config(a.overrides)
     train_dl, val_dl = build_loaders(cfg)
 
     for name, dl in (("train", train_dl), ("val", val_dl)):
