@@ -1,5 +1,5 @@
 # EdgeRunner. `just` lists the recipes; Hydra overrides go after the recipe name:
-#   just train data_root=/data trainer.max_epochs=20
+#   just smoke data_root=/data gsd=0.8
 # Install just once: uv tool install rust-just
 
 sam_ckpt := "checkpoints/sam_vit_b_01ec64.pth"
@@ -33,22 +33,14 @@ test:
 
 # calculs en mémoire : pas de checkpoint, de dataset sur disque ni de modèle SAM
 unit:
-    uv run pytest -q tests/test_losses.py tests/test_sampling.py tests/test_transforms.py tests/test_batch.py tests/test_imports.py tests/test_schedule.py tests/test_augment.py
+    uv run pytest -q tests/test_sampling.py tests/test_transforms.py tests/test_batch.py tests/test_imports.py tests/test_augment.py tests/test_metrics.py
 
 # format and auto-fix the code
 fmt:
     uv run ruff format src tests
     uv run ruff check --fix src tests
 
-# 2 train + val batches on the toy set, 0.8 m / 512 px (fits a 12 GB GPU)
-dev *args:
-    uv run python -m edgerunner.train data_root=data/toy gsd=0.8 patch_size=512 trainer.fast_dev_run=2 {{args}}
-
-# training (Hydra overrides, see configs/train.yaml)
-train *args:
-    uv run python -m edgerunner.train {{args}}
-
-# overlays + label stats + throughput (outputs/smoke)
+# overlays + label stats + throughput (outputs/smoke; Hydra overrides, see configs/data.yaml)
 smoke *args:
     uv run python -m edgerunner.smoke {{args}}
 
@@ -56,19 +48,7 @@ smoke *args:
 index *args:
     uv run python -m edgerunner.data.index {{args}}
 
-# cross-validation table (mean, std over folds): just cv-report $DS/runs/samroad_<array job>
-cv-report *args:
-    uv run python -m edgerunner.cv {{args}}
-
-# runs side by side (metrics.json + eval reports, one column per run): just compare <run dir>...
-compare *args:
-    uv run python -m edgerunner.compare {{args}}
-
-# report of a trained run (scores, figures, graph): just evaluate <run dir or .ckpt> [key=value...]
-evaluate *args:
-    uv run python -m edgerunner.evaluate {{args}}
-
-# SLURM job on the internal cluster, mode = smoke | dev | train | train_noaug | train_ref | cv |
-# eval: copy of the code on the store, then sbatch sbatch/<mode>.slurm from that copy
-cluster mode="train" *args:
+# SLURM job on the internal cluster, mode = smoke (a sbatch/<mode>.slurm): copy of the code on
+# the store, then sbatch sbatch/<mode>.slurm from that copy
+cluster mode="smoke" *args:
     bash sbatch/submit.sh {{mode}} {{args}}

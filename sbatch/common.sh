@@ -1,11 +1,11 @@
 #!/bin/bash
 # Sourced by the .slurm jobs: environment, index, copy of the data to each node's NVMe.
 # Env: DS (store with cog/, bdtopo/, checkpoints/), CONDA_ENV (env made by sbatch/setup_env.sh),
-# NVME, RUN_NAME (default samroad; name of the ClearML task), OUT (default
-# $DS/runs/<RUN_NAME>_<job>, + /fold<k> for the task k of an array),
-# INDEX_DIR (default $DS/index if present, else rebuilt in $OUT/index by edgerunner.data.index),
-# FOLDS (folds whose COGs are copied), CLEARML (1/0, keys CLEARML_* in .env).
-# Leaves PY (python of the conda env), ARGS (Hydra overrides for the NVMe copy) and run_train.
+# NVME, RUN_NAME (default samroad), OUT (default $DS/runs/<RUN_NAME>_<job>, + /fold<k> for the
+# task k of an array), INDEX_DIR (default $DS/index if present, else rebuilt in $OUT/index by
+# edgerunner.data.index), FOLDS (folds whose COGs are copied).
+# Leaves PY (python of the conda env), ARGS (Hydra overrides of configs/data.yaml for the NVMe
+# copy), SAM_CKPT (SAM ViT-B weights on the NVMe) and run_ddp.
 set -euo pipefail
 cd "$SLURM_SUBMIT_DIR"
 # Slurm >= 22.05: srun no longer inherits --cpus-per-task from sbatch, and each rank and its data
@@ -21,17 +21,8 @@ if [ -n "${SLURM_ARRAY_TASK_ID:-}" ]; then  # cross-validation: one folder per f
   OUT=$OUT/fold$SLURM_ARRAY_TASK_ID RUN_NAME=${RUN_NAME}_fold$SLURM_ARRAY_TASK_ID
 fi
 FOLDS=${FOLDS:-0 1 2 3 4}
-CLEARML=${CLEARML:-1}
 CKPT=sam_vit_b_01ec64.pth
 echo "[$(date)] $SLURM_JOB_NAME nodes=$SLURM_JOB_NODELIST NVME=$NVME OUT=$OUT"
-
-if [ "$CLEARML" = 1 ]; then
-  : "${CLEARML_API_HOST:?set CLEARML_API_HOST and the other CLEARML_* vars in .env}"
-  # the HTTP proxy rejects ClearML calls: reach its hosts directly
-  hosts=$(for v in "$CLEARML_API_HOST" "${CLEARML_WEB_HOST:-}" "${CLEARML_FILES_HOST:-}"; do
-            [ -n "$v" ] && echo "$v" | sed -E 's#^[a-z]+://([^:/]+).*#\1#'; done | sort -u | paste -sd,)
-  export no_proxy="$hosts${no_proxy:+,$no_proxy}" NO_PROXY="$hosts${NO_PROXY:+,$NO_PROXY}"
-fi
 
 PY=$CONDA_ENV/bin/python  # ranks call the env directly: no activation
 # same versions on every node: the env must come from this checkout's sbatch/requirements.txt
@@ -67,19 +58,16 @@ echo "copying $(wc -l < "$TILES") COGs per node"
 export DS NVME TILES INDEX_DIR CKPT
 srun --ntasks-per-node=1 --ntasks="$SLURM_JOB_NUM_NODES" bash "$PWD/sbatch/stage_data.sh"
 
-ARGS=("data_root=$NVME" "sam_ckpt=$NVME/$CKPT" data.num_workers=10)
+ARGS=("data_root=$NVME" data.num_workers=10)
+SAM_CKPT=$NVME/$CKPT
 export PYTHONUNBUFFERED=1
 
-# DDP on every GPU of the job: one task per GPU, Lightning reads the ranks from SLURM; one Hydra
-# dir for all ranks. Arguments: Hydra overrides, applied last.
-run_train() {
-  local cml=false
-  [ "$CLEARML" = 1 ] && cml=true
+# DDP on every GPU of the job: one task per GPU (--ntasks-per-node = --gres=gpu), the trainer reads
+# the ranks from SLURM. Arguments: the python command, e.g. run_ddp -m <module> <args...>
+run_ddp() {
   export NCCL_DEBUG=${NCCL_DEBUG:-WARN}
   # some nodes expose a soft-iWARP device that NCCL mistakes for InfiniBand: plain TCP on bond0
   export NCCL_IB_DISABLE=${NCCL_IB_DISABLE:-1} NCCL_SOCKET_IFNAME=${NCCL_SOCKET_IFNAME:-bond0}
-  srun "$PY" -m edgerunner.train "${ARGS[@]}" "trainer.devices=$SLURM_NTASKS_PER_NODE" \
-    "trainer.num_nodes=$SLURM_JOB_NUM_NODES" trainer.strategy=ddp "hydra.run.dir=$OUT" \
-    "run_name=$RUN_NAME" "clearml=$cml" "$@"
+  srun "$PY" "$@"
   echo "[$(date)] done, outputs in $OUT"
 }

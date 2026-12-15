@@ -226,7 +226,7 @@ class IGNSamRoadDataset(Dataset[Sample]):
 
 
 class EvalPatches(Dataset[tuple[Sample, dict[str, Any]]]):
-    """Eval items of `ds` (mode="eval") with what scoring and export need (edgerunner.evaluate):
+    """Eval items of `ds` (mode="eval") with what scoring and export need (edgerunner.metrics):
     the BD TOPO centreline of the patch (uint8, 1 px wide) and its pixel → L93 transform."""
 
     def __init__(self, ds: IGNSamRoadDataset):

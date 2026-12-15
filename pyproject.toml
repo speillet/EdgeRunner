@@ -1,7 +1,7 @@
 [project]
 name = "edgerunner"
 version = "0.1.0"
-description = "SAM-Road road graph extraction on IGN BD ORTHO tiles (Lightning + Hydra)"
+description = "IGN BD ORTHO / BD TOPO data pipeline and SLURM tooling for road graph extraction (SAM-Road++)"
 requires-python = ">=3.10"
 license = "MIT"
 dependencies = [

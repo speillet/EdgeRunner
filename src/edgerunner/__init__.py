@@ -1,4 +1,4 @@
-"""EdgeRunner: SAM-Road on IGN BD ORTHO. Importing it registers the `${px:metres,gsd}` resolver."""
+"""EdgeRunner: IGN data for road graph extraction. Registers the `${px:metres,gsd}` resolver."""
 
 from omegaconf import OmegaConf
 

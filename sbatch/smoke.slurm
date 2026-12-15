@@ -12,6 +12,5 @@
 #SBATCH --time=04:00:00
 #SBATCH --output=logs/%x_%j.out
 
-CLEARML=0
 source "$SLURM_SUBMIT_DIR/sbatch/common.sh"
 "$PY" -m edgerunner.smoke --out "$OUT/smoke" "${ARGS[@]}" "$@"
