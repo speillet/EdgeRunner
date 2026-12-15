@@ -8,9 +8,11 @@ Dec 15, 2026 · @Stéphane
   pas de licence déclarée ([audit](docs/audit_phase1.md), §1 et §9). Aucun job GPU de la boucle
   ne part avant que ce blocage soit levé.
 - **Métrique** : graph F1 à 5 m sur le fold 0 (décidé le 2026-12-15).
-- **Faisable avant la levée du blocage** : les questions aux administrateurs, `frozen.txt`,
-  `check_frozen.sh`, `wait_wave.sh` et `.claude/settings.json` (phase 0, étapes 1 à 3 et 6 à 8),
-  ainsi que les pages `Source` du wiki (phase 2, étape 3).
+- **Vérifié localement avec SAM-Road** : lecture des données IGN, évaluation du fold 0 et rejet
+  des modifications aux chemins figés. [Résultats du pilote](#pilote-local-du-2026-12-15).
+- **Faisable avant la levée du blocage** : les questions aux administrateurs, `wait_wave.sh`
+  et `.claude/settings.json` (phase 0, étapes 1, 2, 6 et 8), ainsi que les pages `Source` du wiki
+  (phase 2, étape 3).
 - Feuilles de route précédentes : [SAM-Road++ Autoresearch HPC](docs/archive/ROADMAP_SAM-Road++.md)
   (audit de la phase 1, backlog de recherche) et [SAM-Road](docs/archive/ROADMAP_SAM-Road.md)
   (journal des runs). Le code d'entraînement SAM-Road est sur la branche `SAM-Road`.
@@ -127,7 +129,7 @@ Prérequis SAM-Road++, repris de l'audit (§9) :
 - config d'entraînement reconstruite (clés de SAM-Road et réglages du §5.3 du papier) ;
 - `detectron2` et `wandb` neutralisés ;
 - coût du rééchantillonnage mesuré sur une A40 ;
-- évaluation du graphe écrite pour SAM-Road++. Celle de la branche `SAM-Road` sert SAM-Road.
+- adaptateur d'inférence de SAM-Road++ vers le calcul du score dans `edgerunner.evaluate`.
 
 Étapes :
 
@@ -183,6 +185,33 @@ bruit et le nombre de pas d'un essai.
 
 Cette phase coûte du GPU mais conditionne tout le reste : une boucle qui optimise un substitut
 trompeur produit des gains qui disparaissent en entraînement complet.
+
+### Pilote local du 2026-12-15
+
+Quatre secteurs IGN de 819 m de côté pour l'entraînement et un secteur à Carhaix pour la
+validation. Les cinq COG en Lambert-93 viennent du WMS de photographies aériennes IGN, sur une
+grille de 20 cm. Les labels sont issus du WFS BD TOPO. Carhaix est à 14,7 km du secteur
+d'entraînement le plus proche. Ce découpage de mise au point a été construit localement et son
+recouvrement avec les folds officiels reste à vérifier. [WMS Raster IGN](https://cartes.gouv.fr/aide/fr/guides-utilisateur/utiliser-les-services-de-la-geoplateforme/diffusion/wms-raster/) ·
+[BD TOPO](https://cartes.gouv.fr/rechercher-une-donnee/dataset/IGNF_BD-TOPO).
+
+Essais avec SAM-Road (`d481854`), une RTX A2000 12 Go, des patches de 256 px à 0,8 m/px,
+batch 1 et BF16. À chaque budget court, trois graines (42, 43, 44) pour le témoin et un essai
+graine 42 avec couleur et miroir désactivés.
+
+| Jeu | Pas | Essais | Graph F1 à 5 m |
+| --- | ---: | ---: | ---: |
+| Synthétique, 4 patches de validation | 80 | 4 | 0 |
+| IGN, 16 patches de validation | 256 | 4 | 0 |
+| IGN, mêmes 16 patches, témoin graine 42 | 1 024 | 1 | 0,564 |
+
+À 256 pas sur IGN, les quatre graphes sont vides aux seuils fixés. À 1 024 pas, le dernier
+checkpoint du témoin atteint une précision de 0,857, un rappel de 0,421 et une AP route de 0,412.
+Le rapport d'inférence SAM-Road et le calcul sur `main` donnent les mêmes scores du graphe.
+Le budget court et le bruit entre graines restent à calibrer sur la référence SAM-Road++.
+
+Les étapes 3 et 7 de la phase 0 sont vérifiées en local. L'étape 5 produit un `metrics.json`
+avec la provenance et les métriques sur le pilote. Son exécution sur SLURM reste à valider.
 
 ## Phase 2 : créer le wiki au format OKF
 

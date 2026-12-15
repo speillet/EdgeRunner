@@ -16,11 +16,10 @@ expériences reproductibles sur le cluster SLURM.
   journal des runs jusqu'au 2026-12-15
   ([docs/archive/ROADMAP_SAM-Road.md](docs/archive/ROADMAP_SAM-Road.md)).
 
-`main` ne garde que ce qui sert à exploiter les données IGN et le cluster : lecture des COG et
-de la BD TOPO, labels, folds géographiques, métriques, jobs SLURM. Le modèle SAM-Road,
-l'entraînement Lightning et l'évaluation sont sur la branche `SAM-Road` (commit `d481854`, code
-des runs SAM-Road jusqu'au job 9281). Ils seront remplacés par SAM-Road++ une fois les prérequis
-de l'audit levés.
+`main` contient le pipeline IGN, le calcul du score de validation et les scripts SLURM.
+La branche `SAM-Road` (commit `d481854`, code des runs jusqu'au job 9281) fournit le modèle de
+référence, son entraînement Lightning et son rapport d'inférence. L'intégration de SAM-Road++
+dépend des prérequis de l'audit.
 
 ## Démarrage
 
@@ -57,11 +56,13 @@ EdgeRunner/
 │   │   ├── batch.py                  collate typé, padding des points
 │   │   ├── index.py                  tiles.parquet + windows.parquet, folds de road_graph_extractor
 │   │   └── toy.py                    générateur de données synthétiques au format réel
+│   ├── evaluate.py                   score et provenance d'un essai sur le fold 0
 │   ├── metrics.py                    scores du graphe (tolérance en mètres), des masques et de la topologie
 │   └── smoke.py                      overlays PNG, stats des labels, débit du DataLoader
 ├── tests/                       tests CPU sur le jeu synthétique (pytest)
 ├── sbatch/                      jobs SLURM du cluster interne (1 nœud × 3 A40)
 │   ├── smoke.slurm                   contrôle des données sur un nœud (CPU)
+│   ├── check_frozen.sh                vérification des fichiers d'évaluation et des labels
 │   ├── common.sh                     commun : env conda, index, copie sur le NVMe, run_ddp (srun + NCCL)
 │   ├── stage_data.sh                 copie NVMe sur un nœud, testable sans SLURM
 │   ├── setup_env.sh                  env conda des jobs (une fois, puis après chaque changement de uv.lock)
@@ -72,8 +73,19 @@ EdgeRunner/
 └── README.md, ROADMAP.md, LICENSE, CITATION.cff
 ```
 
-Non versionnés (`.gitignore`) : `checkpoints/` (poids SAM ViT-B), `data/` (`data/toy`),
-`outputs/` (smoke tests).
+Les données, les poids et les résultats locaux sont ignorés par Git dans `data/`,
+`checkpoints/` et `outputs/`.
+
+## Score d'un essai
+
+L'adaptateur fournit à [`edgerunner.evaluate`](src/edgerunner/evaluate.py) les probabilités des
+masques et le graphe prédits à partir des images. Le score de topologie interroge ensuite les
+paires BD TOPO. Le fold 0 et la tolérance de 5 m sont fixes. Le fichier `metrics.json` associe
+les scores au commit, à la configuration d'entraînement, au nombre de pas et aux empreintes des
+index et des patches de validation.
+
+Depuis le checkout de référence, `sbatch/check_frozen.sh <essai> <base>` compare les deux commits
+aux chemins déclarés dans `frozen.txt`.
 
 ## Ce que fait EdgeRunner, ce qui vient de l'amont
 

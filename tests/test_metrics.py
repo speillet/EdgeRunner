@@ -61,3 +61,9 @@ def test_pr_curve_finds_the_separating_threshold() -> None:
     c = metrics.pr_curve(metrics.histograms(prob, target))
     assert c["best_f1"] == 1.0 and 0.3 < c["best_threshold"] <= 0.71
     assert c["recall"][0] == 1.0 and c["precision"][0] == 0.5  # threshold 0: all positive
+
+
+def test_average_precision_weights_new_recall_at_each_threshold() -> None:
+    hist = metrics.histograms(np.array([0.9, 0.8, 0.7, 0.1]), np.array([1, 0, 1, 0]))
+    assert metrics.average_precision(hist) == pytest.approx((1 + 2 / 3) / 2)
+    assert math.isnan(metrics.average_precision(hist * np.array([[1], [0]])))

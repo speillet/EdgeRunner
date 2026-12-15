@@ -85,6 +85,19 @@ def histograms(prob: np.ndarray, target: np.ndarray) -> np.ndarray:
     return np.stack([np.histogram(prob[~target], edges)[0], np.histogram(prob[target], edges)[0]])
 
 
+def average_precision(hist: np.ndarray) -> float:
+    """Area under the stepwise precision-recall curve at the histogram thresholds."""
+    total = hist[1].sum()
+    if not total:
+        return float("nan")
+    positives = np.cumsum(hist[1, ::-1])
+    predictions = positives + np.cumsum(hist[0, ::-1])
+    precision = np.divide(
+        positives, predictions, out=np.zeros_like(positives, float), where=predictions > 0
+    )
+    return float(precision @ hist[1, ::-1] / total)
+
+
 def pr_curve(hist: np.ndarray) -> dict[str, np.ndarray | float]:
     """Precision / recall at the thresholds k / BINS (positive when prob >= threshold), best F1."""
     neg = np.cumsum(hist[0][::-1])[::-1].astype(float)  # negatives at or above each bin
