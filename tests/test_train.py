@@ -1,14 +1,46 @@
-"""Callbacks du point d'entraînement : EMA des poids et score du meilleur checkpoint."""
+"""Callbacks du point d'entraînement : EMA des poids, arrêt anticipé et score du meilleur
+checkpoint."""
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
-from lightning.pytorch.callbacks import EMAWeightAveraging, ModelCheckpoint, WeightAveraging
+from hydra import compose, initialize_config_dir
+from lightning.pytorch.callbacks import (
+    EarlyStopping,
+    EMAWeightAveraging,
+    ModelCheckpoint,
+    WeightAveraging,
+)
 from omegaconf import OmegaConf
 
-from edgerunner.train import ema_callback, score_best
+from edgerunner.train import early_stop_callback, ema_callback, score_best
+
+CONFIGS = str(Path(__file__).resolve().parents[1] / "configs")
+
+
+@pytest.mark.parametrize("stop", [None, {"monitor": None, "patience": 10}])
+def test_no_early_stop_without_a_monitor(stop: dict | None) -> None:
+    assert early_stop_callback(None if stop is None else OmegaConf.create(stop)) is None
+
+
+def test_early_stop_on_val_loss_by_default() -> None:
+    """configs/train.yaml: stop after 10 epochs without a lower val_loss."""
+    with initialize_config_dir(CONFIGS, version_base="1.3"):
+        cfg = compose("train")
+    stop = early_stop_callback(cfg.early_stop)
+    assert isinstance(stop, EarlyStopping)
+    assert (stop.monitor, stop.mode, stop.patience, stop.min_delta) == ("val_loss", "min", 10, 0)
+
+
+def test_early_stop_on_val_select() -> None:
+    stop = early_stop_callback(
+        OmegaConf.create({"monitor": "val_select", "mode": "max", "patience": 5})
+    )
+    assert isinstance(stop, EarlyStopping)
+    assert (stop.monitor, stop.mode, stop.patience) == ("val_select", "max", 5)
 
 
 @pytest.mark.parametrize("decay", [None, 0])

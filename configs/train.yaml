@@ -66,6 +66,12 @@ trainer:                   # lightning.pytorch.Trainer arguments
   num_sanity_val_steps: 2
   log_every_n_steps: 20
 
+early_stop:                # stops the run when `monitor` has not improved for `patience` epochs
+  monitor: val_loss        # null: no early stop, the run lasts trainer.max_epochs
+  mode: min                # val_select: max
+  patience: 10             # validations (one per epoch) without improvement
+  min_delta: 0.0           # smaller improvements do not count
+
 eval:                      # edgerunner.evaluate: graph of the val patches, scores, report
   road_threshold: 0.5      # probabilities (pr.png of the report suggests better ones)
   keypoint_threshold: 0.5

@@ -168,6 +168,7 @@ Un seul fichier, [configs/train.yaml](configs/train.yaml). Toute clé se surchar
 | `augment.*` | 80 % des images | couleur des batchs d'entraînement : luminosité, contraste, saturation, teinte, gamma, flou ; `augment.color=false` pour couper |
 | `model.*` | clés amont | config SAM-Road (LR, nombre d'échantillons topo…) ; rayons en `${px:…}` |
 | `trainer.*` | 1 GPU, bf16-mixed | arguments de `lightning.Trainer` (`fast_dev_run`, `strategy`…) |
+| `early_stop.*` | `val_loss`, patience 10 | arrêt du run après `patience` époques sans `val_loss` plus bas (`min_delta` : gain minimal) ; `early_stop.monitor=null` pour le couper, `val_select` avec `mode=max`. Le planning du LR reste calé sur `trainer.max_epochs` : un arrêt anticipé laisse le LR encore haut |
 | `clearml` | false | `true` : tâche ClearML qui reprend les logs TensorBoard |
 | `eval.*` | seuils 0.5, tolérance 5 m | évaluation (`just evaluate`) : seuils, tolérance du graphe, nombre de figures |
 
@@ -245,7 +246,7 @@ la copie à son démarrage : soumettre un autre code modifie aussi les jobs enco
 ```bash
 bash sbatch/submit.sh smoke     # CPU : overlays, stats des labels, débit depuis le NVMe ($OUT/smoke)
 bash sbatch/submit.sh dev       # 2 batchs par GPU en DDP 3 × A40 : valide l'enchaînement
-bash sbatch/submit.sh train     # recette complète, 24 époques (48 h max)
+bash sbatch/submit.sh train     # recette complète, 80 époques (~42 h, 48 h max), arrêt anticipé
 bash sbatch/submit.sh train_noaug   # la même sans couleur ni miroir : apport des augmentations
 bash sbatch/submit.sh train_ref     # référence courte : 10 époques, Adam, sans augmentation
 bash sbatch/submit.sh train ckpt_path=$DS/runs/samroad_<job>/ckpt/last.ckpt   # reprise
@@ -267,9 +268,10 @@ ClearML est activé par défaut (`CLEARML=0` pour le couper).
 avec d'autres réglages, écrits à la dernière ligne de chaque fichier. Chacun a son dossier
 `$DS/runs/<nom>_<job>` et sa tâche ClearML : `samroad`, `samroad_noaug`, `samroad_ref` (autre nom :
 `RUN_NAME=…` avant la commande). Ils se comparent par leur `metrics.json`, puis par le rapport de
-`eval`. Une époque fait 1 666 pas (20 000 patches, 3 GPU × 4 par batch) : sa durée se lit dans la
-barre de progression du journal. Les 24 époques visent une nuit, estimation à remplacer par cette
-mesure : `trainer.max_epochs=N` après le mode, le planning du LR suit. Reprendre depuis un autre
+`eval`. Une époque fait 1 666 pas (20 000 patches, 3 GPU × 4 par batch), soit ~31 min sur 3 A40
+(0.95 it/s, job 7109) : les 80 époques de `train` et `train_noaug` durent ~42 h, moins si
+`val_loss` ne baisse plus pendant 10 époques (`early_stop.*`). Autre durée :
+`trainer.max_epochs=N` après le mode, le planning du LR suit. Reprendre depuis un autre
 checkpoint que `last.ckpt` : son nom contient des `=`, à mettre entre guillemets pour Hydra
 (`'ckpt_path="…/epoch=05-val_select=0.8234.ckpt"'`).
 
