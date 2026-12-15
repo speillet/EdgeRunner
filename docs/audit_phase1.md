@@ -118,7 +118,7 @@ d'indices (`dataset.py` l. 48-57) : à remplacer pour toute exécution.
 | Go | pour l'APLS de Sat2Graph | absent |
 | Poids SAM ViT-B `sam_vit_b_01ec64.pth` | oui | déjà sur le store (`$DS/checkpoints`) et copié sur le NVMe par les jobs |
 
-Les dépendances de `main` restent figées dans `uv.lock` : SAM-Road++ utilise aussi Lightning et
+Les dépendances de l'entraînement SAM-Road restent figées dans `uv.lock` : SAM-Road++ utilise aussi Lightning et
 torchmetrics, et changer le lock oblige à reconstruire l'env conda du cluster.
 
 ## 6. Données et résultats publiés
@@ -157,7 +157,7 @@ métriques Sat2Graph, que nous n'avons pas encore.
   et donc la taille de `pair_proj` (152) sont en dur et calés pour 1 m/px. À 0.4 m/px, 8 px font
   3.2 m au lieu de 8 m. Il faudra les convertir depuis des mètres, comme le fait déjà
   `${px:…}`, ce qui suppose de modifier ou sous-classer le code amont.
-- **Zones sans image** : l'amont ignore `pixel_valid`. Sur `main`, `SAMRoadModule` les exclut des
+- **Zones sans image** : l'amont ignore `pixel_valid`. Sur la branche `SAM-Road`, `SAMRoadModule` les exclut des
   losses ; la même sous-classe sera nécessaire pour SAM-Road++.
 - **Échelle** : SAM-Road++ a été entraîné à 1 m/px, nos patches sont à 0.4 m/px. Un poids
   Global-Scale, s'il était publié, ne se transférerait pas tel quel (même remarque que pour les
@@ -165,7 +165,7 @@ métriques Sat2Graph, que nous n'avons pas encore.
 
 ## 8. SLURM et cluster
 
-Déjà en place et vérifié sur le vrai cluster (jobs 7109, 7110, 9227, sur `main`) : env conda sur
+Déjà en place et vérifié sur le vrai cluster (jobs 7109, 7110, 9227, branche `SAM-Road`) : env conda sur
 le store construit depuis `uv.lock` (`setup_env.sh`), copie du code (`submit.sh`), copie des COG,
 de la BD TOPO et du checkpoint SAM sur le NVMe des nœuds (`common.sh`, `stage_data.sh`), DDP
 1 nœud × 3 A40 avec NCCL en TCP (`run_ddp`). Débit mesuré pour SAM-Road : 0.95 it/s,
