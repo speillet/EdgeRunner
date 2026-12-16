@@ -17,6 +17,9 @@ import edgerunner.data.batch
 import edgerunner.data.sampling
 import edgerunner.data.transforms
 import edgerunner.data.raster
+import edgerunner.models.losses
+import edgerunner.models.schedule
+import edgerunner.models.topology
 assert 'sam_road_model' not in sys.modules
 assert 'sam_road_dataset' not in sys.modules
 assert 'lightning' not in sys.modules
