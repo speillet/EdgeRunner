@@ -1,0 +1,94 @@
+{
+  "dataset": "Pilote IGN avec validation à Carhaix",
+  "hardware": "NVIDIA RTX A2000 12 Go",
+  "batch_size": 1,
+  "precision": "bf16-mixed",
+  "commit": "d4818541f24b42554f2616be404354020b8a0c96",
+  "folds": [
+    "0"
+  ],
+  "patches": 16,
+  "gsd": 0.8,
+  "patch_size": 256,
+  "threshold": 0.5,
+  "tolerance_m": 5.0,
+  "tiles_sha256": "7f97f221cfdc140b6e926101121718825b61216ec8d10389fbcc1f343bb0dd0c",
+  "windows_sha256": "b1a4db4777d9f8b5acfa9899e96494a0e7835133363314205f6353f5d68aee77",
+  "patches_sha256": "dee606dc19207c256129f1cd0539abb0e1e0670b80906652c66ad022d0b8a9f5",
+  "runs": [
+    {
+      "seed": 42,
+      "steps": 256,
+      "color_augmentation": true,
+      "mirror_augmentation": true,
+      "config_sha256": "a887295751feb8fbcfedb7602ac137912cce446199c5c0b87d1e47bf17529c3e",
+      "graph_f1": 0.0,
+      "graph_precision": null,
+      "graph_recall": 0.0
+    },
+    {
+      "seed": 43,
+      "steps": 256,
+      "color_augmentation": true,
+      "mirror_augmentation": true,
+      "config_sha256": "21337890f8aa7ed8929d46d5984ccb8c751811d5c0c508c7e7962c4a0f732fe6",
+      "graph_f1": 0.0,
+      "graph_precision": null,
+      "graph_recall": 0.0
+    },
+    {
+      "seed": 44,
+      "steps": 256,
+      "color_augmentation": true,
+      "mirror_augmentation": true,
+      "config_sha256": "722f476d4932db8a3a4600304f3d711629e1354f9f2f08dadc019bd4d8abe7bb",
+      "graph_f1": 0.0,
+      "graph_precision": null,
+      "graph_recall": 0.0
+    },
+    {
+      "seed": 42,
+      "steps": 256,
+      "color_augmentation": false,
+      "mirror_augmentation": false,
+      "config_sha256": "615dab87d020c55baecc6206768f964a8ac46ef9ac952f5dc07c24883074e5f0",
+      "graph_f1": 0.0,
+      "graph_precision": null,
+      "graph_recall": 0.0
+    },
+    {
+      "seed": 42,
+      "steps": 1024,
+      "color_augmentation": true,
+      "mirror_augmentation": true,
+      "config_sha256": "00d6f92c60254e9e64f61f5c96e6dcc3be9a9ba0b4d7119f13174674634aa396",
+      "graph_f1": 0.5643415065771269,
+      "graph_precision": 0.8574809805579037,
+      "graph_recall": 0.42056623148012323
+    },
+    {
+      "seed": 43,
+      "steps": 1024,
+      "color_augmentation": true,
+      "mirror_augmentation": true,
+      "config_sha256": "08aa200009da083347c2d673d5c511334fc52c4eee3822c6380d795f1ccafe9a",
+      "graph_f1": 0.5452881979463784,
+      "graph_precision": 0.906556733411857,
+      "graph_recall": 0.38990758398122344
+    },
+    {
+      "seed": 44,
+      "steps": 1024,
+      "color_augmentation": true,
+      "mirror_augmentation": true,
+      "config_sha256": "052998aebdbb1f78475be9c0bae3e9b3afec74cc5e507942cc0bff7cedf56f25",
+      "graph_f1": 0.36895531878286186,
+      "graph_precision": 0.9062722736992159,
+      "graph_recall": 0.23162681531465454
+    }
+  ],
+  "baseline_1024": {
+    "mean_graph_f1": 0.4928616744354557,
+    "sample_std_graph_f1": 0.10772811086608243
+  }
+}
