@@ -19,7 +19,7 @@ from torchvision.transforms.v2 import functional as TF  # noqa: N812
 class ColorJitter:
     """Amplitudes (section `augment` de la config), tirées indépendamment pour chaque image."""
 
-    color: bool = True  # false : aucune augmentation de couleur
+    color: bool = True  # false : batch inchangé, ni couleur ni flou
     p: float = 0.8  # part des images dont les couleurs changent
     brightness: float = 0.2  # facteur dans [1 - x, 1 + x]
     contrast: float = 0.2
@@ -55,8 +55,11 @@ def color_jitter(
     """rgb float [B, H, W, 3] en 0..255 (format du batch) → même format, augmenté par image.
 
     Les tirages viennent de `generator` (CPU ; RNG global de torch si None). Les pixels sans
-    image (`pixel_valid` faux, [B, H, W]) restent à 0, comme à l'inférence.
+    image (`pixel_valid` faux, [B, H, W]) restent à 0, comme à l'inférence. Avec
+    `cfg.color` faux, `rgb` est rendu tel quel, sans tirage.
     """
+    if not cfg.color:
+        return rgb
     out = []
     for img in rgb.permute(0, 3, 1, 2) / 255.0:
         if float(torch.rand((), generator=generator)) < cfg.p:
