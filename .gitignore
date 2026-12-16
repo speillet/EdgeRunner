@@ -6,6 +6,8 @@ __pycache__/
 /checkpoints/
 /data/
 /logs
+/.results.tsv.lock
+/raw/papers/
 /lightning_logs/
 .pytest_cache/
 .ruff_cache/

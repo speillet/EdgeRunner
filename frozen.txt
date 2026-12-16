@@ -1,7 +1,11 @@
 # Chemins protégés par sbatch/check_frozen.sh (relatifs à la racine du dépôt).
 .claude/settings.json
+.gitattributes
 frozen.txt
 sbatch/check_frozen.sh
+sbatch/wait_wave.sh
+sbatch/trial_snapshot.py
+sbatch/trial_results.py
 configs/data.yaml
 index/
 src/edgerunner/__init__.py
