@@ -1,0 +1,76 @@
+---
+name: slurm-trial
+description: Soumet des essais EdgeRunner sur Slurm (un commit et sa config d'entraînement par job), attend la vague, relève les scores vérifiés dans results.tsv et classe les échecs. À utiliser depuis la skill autoresearch, ou pour lancer, reprendre ou relever des essais à la main.
+---
+
+# Essais sur Slurm
+
+Un essai est un commit et sa config d'entraînement, le `configs/train.yaml` de ce commit. Le job
+`sbatch/trial.slurm` déballe leur archive dans `$DS/runs/<job_id>/trial`, entraîne `steps` pas
+sur 1 nœud × 3 A40, puis score le fold 0 dans `$DS/runs/<job_id>/metrics.json`. Seul
+`trial_results.py` lit ce score, après en avoir vérifié la provenance.
+
+Avant la première soumission d'une session, depuis le checkout de référence dans /home :
+
+- `git status` est propre et le checkout est sur la base de la vague : `submit.sh` copie cet
+  arbre comme infrastructure des jobs ;
+- les sous-modules sont initialisés (`just submodules`) ;
+- `DS` et `CONDA_ENV` sont ceux de `sbatch/common.sh` ou de `.env`, et
+  `PY=$CONDA_ENV/bin/python` (Python 3.12, nécessaire à `trial_snapshot.py`).
+
+## Soumettre un essai
+
+1. Archive. Elle refuse un commit qui touche aux chemins figés, et le dossier ne doit pas exister :
+
+   ```bash
+   $PY sbatch/trial_snapshot.py prepare <base> <commit> <worktree>/configs/train.yaml $DS/trials/<NNN>-<k>
+   ```
+
+   `<base>` est le commit de référence de la vague, `<worktree>` le checkout de l'essai (propre).
+   Pour le témoin, `<commit>` est `<base>` et la config celle de la base.
+2. Soumission :
+
+   ```bash
+   bash sbatch/submit.sh trial $DS/trials/<NNN>-<k>
+   ```
+
+   Relever `<id>` dans « Submitted batch job <id> ». La limite est de 6 h ; pour un budget plus
+   long, préfixer la commande de `SBATCH_TIMELIMIT=HH:MM:SS`. N'ajouter aucun `key=value` après
+   l'archive : les réglages d'un essai vivent dans sa config, dont l'empreinte est vérifiée.
+3. Enregistrement, aussitôt :
+
+   ```bash
+   $PY sbatch/trial_results.py record <id> $DS/trials/<NNN>-<k>/manifest.json <steps>
+   ```
+
+   `<steps>` est la clé `steps` de la config de l'essai.
+
+## Attendre et relever
+
+```bash
+sbatch/wait_wave.sh <id> <id> ... > $DS/trials/<NNN>.tsv
+$PY sbatch/trial_results.py collect $DS/trials/<NNN>.tsv $DS/runs
+```
+
+- Un seul appel à `wait_wave.sh` par vague, jamais de `squeue` en boucle. Code 124 : délai
+  `WAIT_WAVE_TIMEOUT_SECONDS` dépassé ; code 2 : comptabilité Slurm indisponible, réessayer plus
+  tard.
+- `collect` écrit l'état final et le graph F1 dans `results.tsv`. Il refuse un `metrics.json` dont
+  le commit, l'empreinte de config, le nombre de pas ou le protocole ne correspond pas. Ne
+  jamais saisir ni corriger un score à la main.
+- Dans une session neuve, `$PY sbatch/trial_results.py pending` liste les jobs sans état final :
+  reprendre à l'attente.
+
+## Classer les échecs
+
+Un échec n'est pas un graph F1 nul : `results.tsv` garde l'état Slurm et `NA`. Le journal du
+job est `logs/trial_<id>.out` dans le checkout de référence.
+
+| État | Cause probable | Suite |
+| --- | --- | --- |
+| `FAILED` | erreur de l'essai ou de l'infrastructure | lire le journal : une erreur du code de l'essai est un résultat ; une erreur d'infrastructure se corrige, puis l'archive se resoumet |
+| `OUT_OF_MEMORY` | la variante dépasse la mémoire | résultat de l'essai, à noter dans le wiki s'il apprend quelque chose |
+| `TIMEOUT` | budget plus long que la limite | resoumettre avec `SBATCH_TIMELIMIT` si le nombre de pas le justifie |
+| `CANCELLED`, `PREEMPTED`, `NODE_FAIL` | le cluster | resoumettre la même archive : nouveau job, nouvel enregistrement |
+
+Annuler un job : `scancel <id>`, puis le relever comme les autres (état `CANCELLED`).

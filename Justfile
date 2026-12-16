@@ -56,7 +56,7 @@ validate *args:
 index *args:
     uv run python -m edgerunner.data.index {{args}}
 
-# SLURM job on the internal cluster, mode = smoke (a sbatch/<mode>.slurm): copy of the code on
-# the store, then sbatch sbatch/<mode>.slurm from that copy
+# SLURM job on the internal cluster, mode = smoke or trial (a sbatch/<mode>.slurm): copy of the
+# code on the store, then sbatch sbatch/<mode>.slurm from that copy (trial: just cluster trial <bundle>)
 cluster mode="smoke" *args:
     bash sbatch/submit.sh {{mode}} {{args}}

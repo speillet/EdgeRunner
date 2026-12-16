@@ -1,8 +1,9 @@
 #!/bin/bash
 # Sourced by the .slurm jobs: environment, index, copy of the data to each node's NVMe.
 # Env: DS (store with cog/, bdtopo/, checkpoints/), CONDA_ENV (env made by sbatch/setup_env.sh),
-# NVME, RUN_NAME (default samroad), OUT (default $DS/runs/<RUN_NAME>_<job>, + /fold<k> for the
-# task k of an array), INDEX_DIR (default $DS/index if present, else rebuilt in $OUT/index by
+# NVME, RUN_NAME (default samroad), OUT (default $DS/runs/<RUN_NAME>_<job>, or $DS/runs/<job> when
+# RUN_NAME is set empty, as for a trial; + /fold<k> for the task k of an array),
+# INDEX_DIR (default $DS/index if present, else rebuilt in $OUT/index by
 # edgerunner.data.index), FOLDS (folds whose COGs are copied).
 # Leaves PY (python of the conda env), ARGS (Hydra overrides of configs/data.yaml for the NVMe
 # copy), SAM_CKPT (SAM ViT-B weights on the NVMe) and run_ddp.
@@ -15,8 +16,8 @@ if [ -f .env ]; then set -a; source .env; set +a; fi
 DS=${DS:-/mnt/stores/store-DAI/pocs/datasets/road_graph_extractor}
 CONDA_ENV=${CONDA_ENV:-/mnt/stores/store-DAI/tmp/speillet/envs/edgerunner}
 NVME=${NVME:-/var/nvme/$USER/edgerunner}
-RUN_NAME=${RUN_NAME:-samroad}
-OUT=${OUT:-$DS/runs/${RUN_NAME}_${SLURM_ARRAY_JOB_ID:-$SLURM_JOB_ID}}
+RUN_NAME=${RUN_NAME-samroad}  # set but empty: no prefix (sbatch/trial.slurm)
+OUT=${OUT:-$DS/runs/${RUN_NAME:+${RUN_NAME}_}${SLURM_ARRAY_JOB_ID:-$SLURM_JOB_ID}}
 if [ -n "${SLURM_ARRAY_TASK_ID:-}" ]; then  # cross-validation: one folder per fold
   OUT=$OUT/fold$SLURM_ARRAY_TASK_ID RUN_NAME=${RUN_NAME}_fold$SLURM_ARRAY_TASK_ID
 fi
