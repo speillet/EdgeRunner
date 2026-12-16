@@ -1,5 +1,5 @@
 # EdgeRunner. `just` lists the recipes; Hydra overrides go after the recipe name:
-#   just smoke data_root=/data gsd=0.8
+#   just smoke data_root=/data gsd=0.8 patch_size=512
 # Install just once: uv tool install rust-just
 
 sam_ckpt := "checkpoints/sam_vit_b_01ec64.pth"
