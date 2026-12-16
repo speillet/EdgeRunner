@@ -1,4 +1,4 @@
-"""Exercise the actual cluster shell blocks without SLURM, conda or real transfers."""
+"""Exercise the actual cluster shell blocks without SLURM or conda, between temporary folders."""
 
 from __future__ import annotations
 
@@ -28,6 +28,7 @@ def test_staging_propagates_background_copy_failure(tmp_path: Path, fail_copy: b
     rsync.chmod(0o755)
     tiles = tmp_path / "tiles.txt"
     tiles.write_text("".join(f"tile_{i}.tif\n" for i in range(16)))
+    (tmp_path / "store/bdtopo/bretagne/troncon/dept=35").mkdir(parents=True)
     copied = tmp_path / "copied.txt"
     env = {
         **os.environ,
@@ -46,6 +47,56 @@ def test_staging_propagates_background_copy_failure(tmp_path: Path, fail_copy: b
     assert sorted(copied.read_text().splitlines()) == sorted(tiles.read_text().splitlines())
     assert ("COG staging failed" in result.stderr) == fail_copy
     assert not list(Path("/tmp").glob(f"samroad_{env['SLURM_JOB_ID']}_*"))
+
+
+def test_staging_mirrors_the_bd_topo_partitions(tmp_path: Path) -> None:
+    """A re-export or a region dropped from the store leaves no parquet file on the NVMe, which
+    read_roads would still read; a department in two regions stops the copy."""
+    script = Path(__file__).resolve().parents[1] / "sbatch/stage_data.sh"
+    store, nvme, tiles = tmp_path / "store", tmp_path / "nvme", tmp_path / "tiles.txt"
+    for d in ("index", "cog", "checkpoints"):
+        (store / d).mkdir(parents=True)
+    (store / "checkpoints/sam.pth").touch()
+    tiles.touch()  # no COG: only the BD TOPO is checked here
+
+    def part(region: str, dept: str) -> Path:
+        p = store / "bdtopo" / region / "troncon" / f"dept={dept}"
+        p.mkdir(parents=True, exist_ok=True)
+        return p
+
+    def stage() -> tuple[subprocess.CompletedProcess[str], list[str]]:
+        env = {
+            **os.environ,
+            "DS": str(store),
+            "NVME": str(nvme),
+            "INDEX_DIR": str(store / "index"),
+            "CKPT": "sam.pth",
+            "TILES": str(tiles),
+            "SLURM_JOB_ID": f"edgerunner_test_{os.getpid()}_bdtopo",
+        }
+        result = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True)
+        troncon = nvme / "bdtopo/troncon"
+        return result, sorted(p.relative_to(troncon).as_posix() for p in troncon.rglob("*.parquet"))
+
+    (part("bretagne", "35") / "part-0.parquet").write_text("old export")
+    (part("annot_depts", "01") / "part-0.parquet").write_text("ain")
+    result, files = stage()
+    assert result.returncode == 0, result.stderr
+    assert files == ["dept=01/part-0.parquet", "dept=35/part-0.parquet"]
+
+    (part("bretagne", "35") / "part-0.parquet").unlink()  # re-exported under another name
+    (part("bretagne", "35") / "part-00000.parquet").write_text("new export")
+    shutil.rmtree(store / "bdtopo/annot_depts")
+    result, files = stage()
+    assert result.returncode == 0, result.stderr
+    assert files == ["dept=35/part-00000.parquet"]
+    assert "dept=01 no longer on the store" in result.stdout
+
+    part("annot_depts", "35")
+    result, files = stage()
+    assert result.returncode == 1
+    assert "dept=35 in two BD TOPO regions: annot_depts and bretagne" in result.stderr
+    assert files == ["dept=35/part-00000.parquet"]  # nothing copied or removed
 
 
 @pytest.mark.parametrize("stale", [False, True])
