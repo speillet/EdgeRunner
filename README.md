@@ -34,13 +34,14 @@ just smoke data_root=data/toy   # overlays des labels, stats, débit : vérifie 
 
 ```text
 EdgeRunner/
-├── Justfile                     une recette par action : setup, toy, test, unit, fmt, smoke, index, cluster
+├── Justfile                     une recette par action : setup, toy, test, unit, fmt, smoke, train, validate, index, cluster
 ├── pyproject.toml / uv.lock     paquet `edgerunner`, dépendances figées (uv), config ruff et pyright
 ├── .python-version              Python 3.12, le même partout (local, cluster, CI)
 ├── .pre-commit-config.yaml      hooks avant chaque commit (ruff, format, YAML, gros fichiers, export de uv.lock)
 ├── .github/workflows/ci.yml     CI : `just test` + hooks à chaque push et PR
 ├── configs/
-│   └── data.yaml                données, patches, labels, augmentation, clés amont du générateur de labels
+│   ├── data.yaml                données, patches, labels, augmentation, clés amont du générateur de labels
+│   └── train.yaml               SAM-Road++ : pas, modèle, optimiseur, extraction du graphe, Trainer
 ├── src/edgerunner/
 │   ├── __init__.py                   px(m, gsd) et resolver ${px:…} : distances en mètres → pixels
 │   ├── _sam_road.py                  pont vers third_party/sam_road (graph_utils, GraphLabelGenerator)
@@ -56,13 +57,25 @@ EdgeRunner/
 │   │   ├── batch.py                  collate typé, padding des points
 │   │   ├── index.py                  tiles.parquet + windows.parquet, folds de road_graph_extractor
 │   │   └── toy.py                    générateur de données synthétiques au format réel
+│   ├── models/
+│   │   ├── samroadpp.py              SAM-Road++ : module Lightning sur la base de SAM-Road
+│   │   ├── topology.py               rééchantillonnage des nœuds, extended-line, classifieur de connectivité
+│   │   ├── inference.py              graphe d'un patch, adaptateur pour evaluate, rechargement des checkpoints
+│   │   ├── losses.py, schedule.py    pertes hors pixels sans image, planning du LR, groupes de weight decay
+│   │   └── upstream.py               chargement du model.py de sam_road (sous-module sam)
+│   ├── train.py                      entraînement pendant `steps` pas, last.ckpt
+│   ├── validate.py                   metrics.json d'un checkpoint via evaluate
 │   ├── evaluate.py                   score et provenance d'un essai sur le fold 0
 │   ├── metrics.py                    scores du graphe (tolérance en mètres), des masques et de la topologie
 │   └── smoke.py                      overlays PNG, stats des labels, débit du DataLoader
 ├── tests/                       tests CPU sur le jeu synthétique (pytest)
 ├── sbatch/                      jobs SLURM du cluster interne (1 nœud × 3 A40)
 │   ├── smoke.slurm                   contrôle des données sur un nœud (CPU)
+│   ├── trial.slurm                   un essai : archive déballée, entraînement DDP, metrics.json
 │   ├── check_frozen.sh                vérification des fichiers d'évaluation et des labels
+│   ├── wait_wave.sh                   attente et états finaux d'une liste de jobs
+│   ├── trial_snapshot.py              archive d'un commit, de ses sous-modules et de sa config
+│   ├── trial_results.py               reprise des jobs et collecte des scores vérifiés
 │   ├── common.sh                     commun : env conda, index, copie sur le NVMe, run_ddp (srun + NCCL)
 │   ├── stage_data.sh                 copie NVMe sur un nœud, testable sans SLURM
 │   ├── setup_env.sh                  env conda des jobs (une fois, puis après chaque changement de uv.lock)
@@ -70,6 +83,7 @@ EdgeRunner/
 │   └── requirements.txt              versions et hashes de uv.lock pour l'env conda (généré par pre-commit)
 ├── third_party/sam_road/        submodule htcr/sam_road (MIT), figé, jamais modifié
 ├── docs/                        audit de SAM-Road++, anciennes feuilles de route
+├── wiki/                        sources et mesures des essais au format OKF
 └── README.md, ROADMAP.md, LICENSE, CITATION.cff
 ```
 
@@ -86,6 +100,30 @@ index et des patches de validation.
 
 Depuis le checkout de référence, `sbatch/check_frozen.sh <essai> <base>` compare les deux commits
 aux chemins déclarés dans `frozen.txt`.
+
+### Entraîner et scorer SAM-Road++
+
+`edgerunner.train` entraîne SAM-Road++ pendant `steps` pas. La configuration est
+[`configs/train.yaml`](configs/train.yaml), appliquée par-dessus `configs/data.yaml`. Le dossier
+du run reçoit `config.yaml`, les journaux TensorBoard et `last.ckpt`. `edgerunner.validate` score
+ce checkpoint avec `edgerunner.evaluate` et écrit `metrics.json`.
+
+```bash
+just train --config configs/train.yaml --out outputs/run data_root=/var/nvme/me/edgerunner steps=2000
+just validate outputs/run/last.ckpt --config configs/train.yaml --out outputs/run
+```
+
+Le modèle ([`models/samroadpp.py`](src/edgerunner/models/samroadpp.py)) réécrit les deux apports
+du [papier](https://arxiv.org/abs/2411.16733) sur la base de SAM-Road, car le code des auteurs n'a
+pas de licence :
+
+- **rééchantillonnage guidé par les nœuds**, à l'entraînement : chaque nœud cible rejoint le
+  pixel le plus probable du masque prédit, à moins de 8 m ;
+- **extended-line** : le classifieur lit le masque route le long de la paire et sur 8 m au-delà
+  de chaque nœud.
+
+Les réglages du papier, donnés à 1 m/px, sont convertis en mètres. Les écarts au papier sont
+listés en tête du module.
 
 ## Ce que fait EdgeRunner, ce qui vient de l'amont
 
@@ -220,6 +258,65 @@ Journal SLURM : `logs/<job>_<id>.out` du clone, lien vers le `logs/` de la copie
 `common.sh` fournit aussi `run_ddp` (un rang par GPU via `srun`, NCCL en TCP sur `bond0` : certains
 nœuds exposent un faux périphérique InfiniBand) pour les futurs jobs d'entraînement.
 
+Sur le nœud de connexion, `sbatch/wait_wave.sh 12345 12346` attend les états finaux via `sacct`
+et écrit un TSV avec l'état et le code de sortie de chaque job. Les échecs des jobs figurent dans
+le TSV. Une erreur de comptabilité renvoie le code 2 et un délai d'attente dépassé renvoie 124.
+Utiliser `12345_2` pour identifier une tâche de tableau. Régler la fréquence avec
+`WAIT_WAVE_INTERVAL_SECONDS` (30 s par défaut) et, si nécessaire, la durée maximale avec
+`WAIT_WAVE_TIMEOUT_SECONDS`. [Documentation de sacct](https://slurm.schedmd.com/sacct.html)
+
+### Préparer une archive d'essai
+
+Avec les sous-modules initialisés, préparer l'archive depuis un checkout de référence. Les
+variables désignent le commit de référence, le commit de l'essai, un fichier YAML et deux
+nouveaux dossiers.
+
+```bash
+uv run python sbatch/trial_snapshot.py prepare \
+  "$TRIAL_BASE" "$TRIAL_COMMIT" "$TRIAL_CONFIG" "$TRIAL_BUNDLE"
+uv run python sbatch/trial_snapshot.py unpack "$TRIAL_BUNDLE" "$TRIAL_RUN"
+```
+
+`prepare` contrôle les chemins figés, archive les objets Git épinglés et copie la configuration.
+`unpack` vérifie les empreintes avant de publier le dossier de l'essai avec `src/`, `train.yaml`
+et `manifest.json`. L'extraction écrit les contenus avec les droits du store et ses dates
+courantes. Le manifeste garde les commits et empreintes qui identifient l'essai.
+[Documentation de git archive](https://git-scm.com/docs/git-archive)
+
+### Lancer un essai
+
+Depuis le checkout de référence, propre et sur la base de la vague, l'archive se soumet comme
+les autres jobs :
+
+```bash
+bash sbatch/submit.sh trial "$TRIAL_BUNDLE"     # = just cluster trial "$TRIAL_BUNDLE"
+```
+
+`sbatch/trial.slurm` déballe l'archive dans `$DS/runs/<job_id>/trial`, puis lance
+`edgerunner.train` sur les 3 A40 du nœud avec le code de l'essai, pendant les `steps` de sa
+config. `edgerunner.validate` écrit ensuite `$DS/runs/<job_id>/metrics.json` avec le commit du
+manifeste. La limite du job est de 6 h ; `SBATCH_TIMELIMIT=HH:MM:SS` à la soumission
+l'allonge. `TRIAL_RUNS` vaut donc `$DS/runs` pour la collecte. Les skills `slurm-trial` et
+`autoresearch` (`.claude/skills/`) enchaînent ces étapes.
+
+### Reprendre et collecter les essais
+
+Après la soumission d'un essai, enregistrer son identifiant, le manifeste de l'archive et le
+nombre de pas prévu. `pending` retrouve les identifiants à reprendre dans une nouvelle session.
+
+```bash
+uv run python sbatch/trial_results.py record "$TRIAL_JOB_ID" "$TRIAL_BUNDLE/manifest.json" "$TRIAL_STEPS"
+uv run python sbatch/trial_results.py pending
+sbatch/wait_wave.sh "$TRIAL_JOB_ID" > "$TRIAL_WAVE"
+uv run python sbatch/trial_results.py collect "$TRIAL_WAVE" "$TRIAL_RUNS"
+```
+
+`TRIAL_RUNS` contient les dossiers par identifiant de job. La collecte vérifie le commit,
+l'empreinte de configuration, le nombre de pas et le protocole de validation dans chaque
+`metrics.json` terminé. Les jobs échoués gardent leur état Slurm. La colonne de score vaut
+`NA` pour ces jobs et pour les évaluations dont le graph F1 est indéfini. Une collecte invalide
+laisse le registre prêt pour une nouvelle tentative.
+
 Les pièges déjà rencontrés sur ce cluster sont décrits dans l'ancienne feuille de route
 (§6 Pièges connus, §7 Journal).
 
@@ -232,7 +329,8 @@ augmentation de couleur, métriques. Un test d'import vérifie que ces modules, 
 
 `just test` couvre aussi les intégrations : labels via l'adaptateur amont, petits rasters
 (en mémoire et fichiers temporaires), GeoParquet synthétique, DataLoader multi-workers, config,
-scripts de copie NVMe et de soumission avec `rsync` et `sbatch` simulés.
+scripts de copie NVMe, de soumission et de suivi avec `rsync`, `sbatch` et `sacct` simulés.
+Les tests d'archive utilisent aussi un dépôt et des sous-modules Git temporaires.
 
 Les graines topologiques sont explicites : une graine par exemple de validation, et des graines
 tirées du RNG local du worker en entraînement. L'adaptateur restaure l'état NumPy global même

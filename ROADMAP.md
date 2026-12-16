@@ -2,7 +2,7 @@
 
 Dec 15, 2026 · @Stéphane
 
-## État au 2026-12-15
+## État au 2026-12-16
 
 - **Code cible** : SAM-Road++ adapté aux données IGN, dans ce dépôt. **Bloqué** : SAM-Road++ n'a
   pas de licence déclarée ([audit](docs/audit_phase1.md), §1 et §9). Aucun job GPU de la boucle
@@ -10,9 +10,27 @@ Dec 15, 2026 · @Stéphane
 - **Métrique** : graph F1 à 5 m sur le fold 0 (décidé le 2026-12-15).
 - **Vérifié localement avec SAM-Road** : lecture des données IGN, évaluation du fold 0 et rejet
   des modifications aux chemins figés. [Résultats du pilote](#pilote-local-du-2026-12-15).
-- **Faisable avant la levée du blocage** : les questions aux administrateurs, `wait_wave.sh`
-  et `.claude/settings.json` (phase 0, étapes 1, 2, 6 et 8), ainsi que les pages `Source` du wiki
-  (phase 2, étape 3).
+- **Suivi Slurm** : `wait_wave.sh` testé avec `sacct` simulé. `.claude/settings.json` protège les
+  chemins figés dans les outils d'édition et autorise les commandes de suivi.
+- **Archives d'essai** : préparation, extraction, entraînement SAM-Road de 32 pas et évaluation
+  vérifiés en local. Le commit et l'empreinte de la configuration figurent dans `metrics.json`.
+- **Reprise des essais** : `trial_results.py` enregistre les jobs et relève les scores dont la
+  provenance et le nombre de pas correspondent. Collecte vérifiée avec `sacct` simulé et les
+  métriques du run local sur archive.
+- **Wiki OKF** : six fiches sources et les résultats du pilote sont validés en v0.3. Les
+  chiffres de référence SAM-Road++ restent à établir. [Index du wiki](wiki/index.md)
+- **Skills** : `wiki-okf` (règles, gabarits des quatre types de page, `check_wiki.py` testé sur
+  le wiki actuel), `slurm-trial` (archive, soumission, attente, collecte, échecs) et
+  `autoresearch` (une vague, worktree par essai, témoin, fusion). La boucle attend `program.md`
+  et les valeurs de la phase 1.
+- **Job d'essai** : `sbatch/trial.slurm` déballe l'archive dans `$DS/runs/<job_id>/trial`,
+  entraîne en DDP et écrit `metrics.json`. Testé sans Slurm, de l'archive jusqu'à la collecte
+  par `trial_results.py` ; reste à le lancer sur le cluster (phase 0, étape 9).
+- **Entraînement et score SAM-Road++** : `edgerunner.train` et `edgerunner.validate`. Le modèle
+  est réécrit d'après le papier sur la base de SAM-Road (MIT), sans le code des auteurs. La chaîne
+  config, 2 pas, `last.ckpt`, `metrics.json` est testée sur CPU ; 20 pas en bf16 tournent sur la
+  RTX A2000. Reste à décider si cette réécriture lève le blocage de licence.
+- **Faisable avant la levée du blocage** : les questions aux administrateurs (phase 0, étapes 1 et 2).
 - Feuilles de route précédentes : [SAM-Road++ Autoresearch HPC](docs/archive/ROADMAP_SAM-Road++.md)
   (audit de la phase 1, backlog de recherche) et [SAM-Road](docs/archive/ROADMAP_SAM-Road.md)
   (journal des runs). Le code d'entraînement SAM-Road est sur la branche `SAM-Road`.
@@ -86,6 +104,8 @@ EdgeRunner/
 ├── sbatch/
 │   ├── (existant : submit.sh, common.sh, stage_data.sh, setup_env.sh, smoke.slurm)
 │   ├── trial.slurm       # extrait un commit, entraîne, évalue
+│   ├── trial_snapshot.py # prépare et vérifie l'archive du commit et de la configuration
+│   ├── trial_results.py  # enregistre les jobs, reprend la vague et vérifie les scores
 │   ├── wait_wave.sh      # bloque jusqu'à la fin de tous les jobs d'une vague
 │   └── check_frozen.sh   # refuse un commit qui touche à frozen.txt
 ├── raw/                  # papiers et notes, en lecture seule
@@ -115,8 +135,9 @@ Quatre garde-fous sont assurés par du code, pas par des consignes :
   `check_frozen.sh` rejette avant soumission et avant fusion tout commit qui les touche.
 - Score : seul le script d'évaluation figé écrit `metrics.json`, avec le hash du commit et
   celui de la config. L'agent lit ce fichier et ne saisit jamais un graph F1 lui-même.
-- Reprise : l'identifiant de chaque job est écrit dans `results.tsv` dès la soumission, avec
-  l'état `submitted`. Une session neuve peut reprendre une vague en cours.
+- Reprise : `trial_results.py record` écrit l'identifiant de chaque job dans `results.tsv` dès
+  la soumission. `pending` retrouve la vague et `collect` rapproche ses états finaux des
+  `metrics.json` concernés.
 
 ## Phase 0 : préparer le repo et le cluster
 
@@ -125,11 +146,15 @@ sur un budget court et écrit un `metrics.json` contenant le graph F1 et le hash
 
 Prérequis SAM-Road++, repris de l'audit (§9) :
 
-- licence réglée (demande aux auteurs ou avis juridique) ;
-- config d'entraînement reconstruite (clés de SAM-Road et réglages du §5.3 du papier) ;
-- `detectron2` et `wandb` neutralisés ;
-- coût du rééchantillonnage mesuré sur une A40 ;
-- adaptateur d'inférence de SAM-Road++ vers le calcul du score dans `edgerunner.evaluate`.
+- licence réglée (demande aux auteurs ou avis juridique), ou réécriture d'après le papier
+  acceptée : celle de `src/edgerunner/models/` n'utilise pas leur code ;
+- config d'entraînement reconstruite (clés de SAM-Road et réglages du §5.3 du papier) : fait,
+  `configs/train.yaml`, réglages convertis en mètres ;
+- `detectron2` et `wandb` neutralisés : fait, `vitdet` n'est pas importé et `wandb` est factice ;
+- coût du rééchantillonnage mesuré : vectorisé, 3 ms par pas sur la RTX A2000 (4 patches de
+  1 024 px, 600 nœuds, rayon de 20 px), plus 2,5 ms pour l'extended-line, à confirmer sur une A40 ;
+- adaptateur d'inférence de SAM-Road++ vers le calcul du score dans `edgerunner.evaluate` : fait,
+  `models/inference.py`.
 
 Étapes :
 
@@ -144,14 +169,17 @@ Prérequis SAM-Road++, repris de l'audit (§9) :
 
    Décrire la zone modifiable dans `CLAUDE.md` : modèle, pertes, `data/augment.py`, config
    d'entraînement.
-4. Écrire `sbatch/trial.slurm` :
-   - il reçoit un hash de commit et une config, et extrait ce commit dans
-     `$DS/runs/<job_id>/src` ;
-   - il entraîne sur N pas depuis cette copie, puis lance l'évaluation ;
-   - il réutilise la copie des données sur le NVMe (`common.sh`) et `run_ddp`.
+4. Préparer l'archive du commit et de la config avec `trial_snapshot.py`. L'archive inclut les
+   sous-modules épinglés. L'extraction vérifie les empreintes et écrit les fichiers sur le store.
+   Relier `sbatch/trial.slurm` à cette archive pour extraire le code dans
+   `$DS/runs/<job_id>/src`, réutiliser la copie NVMe de `common.sh`, entraîner sur N pas avec
+   `run_ddp` et lancer l'évaluation.
 
-   Le store refuse `chmod` et `utime`, et git ne peut pas y écrire : pas de `git worktree` sur
-   le store. Extraire par `git archive`, sans droits ni dates (à vérifier).
+   La répétition locale avec SAM-Road a terminé les 32 pas depuis une archive et écrit les
+   métriques avec la provenance attendue. Un test simule un store qui refuse les modifications
+   de droits et de dates. `sbatch/trial.slurm` est écrit : le code de l'essai est déballé dans
+   `$DS/runs/<job_id>/trial/src`, et `tests/test_trial_job.py` le lance sans Slurm (faux `srun`,
+   CPU), de l'archive jusqu'à la collecte. Reste à le lancer sur le cluster.
 5. Faire écrire `$DS/runs/<job_id>/metrics.json` par le script d'évaluation figé : graph F1
    (précision, rappel), scores secondaires (AP route, AP carrefours, F1 topo), hash du commit,
    hash de la config, graine, nombre de pas.
@@ -203,15 +231,18 @@ graine 42 avec couleur et miroir désactivés.
 | --- | ---: | ---: | ---: |
 | Synthétique, 4 patches de validation | 80 | 4 | 0 |
 | IGN, 16 patches de validation | 256 | 4 | 0 |
-| IGN, mêmes 16 patches, témoin graine 42 | 1 024 | 1 | 0,564 |
+| IGN, mêmes 16 patches, témoins | 1 024 | 3 | 0,493 en moyenne |
 
-À 256 pas sur IGN, les quatre graphes sont vides aux seuils fixés. À 1 024 pas, le dernier
-checkpoint du témoin atteint une précision de 0,857, un rappel de 0,421 et une AP route de 0,412.
-Le rapport d'inférence SAM-Road et le calcul sur `main` donnent les mêmes scores du graphe.
-Le budget court et le bruit entre graines restent à calibrer sur la référence SAM-Road++.
+À 256 pas sur IGN, les quatre graphes sont vides aux seuils fixés. À 1 024 pas, les graines
+42, 43 et 44 atteignent respectivement 0,564, 0,545 et 0,369 de graph F1, soit un écart-type
+de 0,108 sur ces trois essais. Ils utilisent la même configuration d'entraînement hors graine
+et les mêmes patches de Carhaix. Le rapport d'inférence SAM-Road et le calcul sur `main`
+donnent les mêmes scores du graphe pour la graine 42. Le budget court et le bruit entre graines
+restent à mesurer sur la référence SAM-Road++ et les folds officiels.
 
-Les étapes 3 et 7 de la phase 0 sont vérifiées en local. L'étape 5 produit un `metrics.json`
-avec la provenance et les métriques sur le pilote. Son exécution sur SLURM reste à valider.
+Les étapes 3, 6 et 7 de la phase 0 sont vérifiées en local. L'étape 5 produit un `metrics.json`
+avec la provenance et les métriques sur le pilote. Les permissions de soumission et d'annulation
+seront réglées avec `trial.slurm`. Il reste à vérifier l'enchaînement sur SLURM.
 
 ## Phase 2 : créer le wiki au format OKF
 
@@ -221,12 +252,12 @@ de la phase 1.
 ### Les règles OKF à respecter
 
 - Un concept = un fichier `.md` avec un en-tête YAML suivi de Markdown.
-- Un seul champ est obligatoire : `type`. Sont recommandés : `title`, `description`, `tags`,
-  `timestamp`.
+- `type` identifie un concept. `title`, `description`, `tags` et `generated` décrivent le
+  contenu et la date de sa rédaction.
 - `index.md` et `log.md` sont des noms réservés : le premier liste le contenu d'un dossier, le
   second tient l'historique daté.
-- Les pages se lient par des liens Markdown ordinaires, de préférence depuis la racine du
-  bundle : `[warmup](/techniques/warmup-lr.md)`.
+- Les liens Markdown peuvent être relatifs au fichier. Le wiki utilise cette forme pour que
+  les liens fonctionnent aussi dans GitHub.
 - Les champs de confiance (depuis la v0.2) disent d'où vient une page et si elle est à jour :
   `sources`, `generated`, `verified`, `status`, `stale_after`.
 - Les champs maison se nomment `x-<producteur>-<nom>` (v0.3), ici `x-ar-…`.
@@ -248,7 +279,7 @@ type: Technique
 title: Perte clDice en complément de la BCE du masque route
 description: Ajout d'un terme clDice pondéré à la perte du masque route.
 tags: [perte, topologie]
-timestamp: 2026-12-15T22:10:00+00:00
+generated: {by: "example/agent", at: "2026-12-15T22:10:00Z"}
 x-ar-trials: 3
 x-ar-best-delta-graph-f1: 0.6
 x-ar-confidence: medium
@@ -265,10 +296,8 @@ Hypothèse : préserve la continuité des routes fines et sous couvert végétal
 Confirmer en entraînement complet.
 ```
 
-Les champs `x-ar-…` sont le cœur de l'adaptation : ils obligent l'agent à dire sur combien
-d'essais repose une conclusion. Les valeurs de l'exemple sont fictives. La syntaxe exacte de
-`generated` et `verified` est à reprendre du
-[SPEC.md officiel](https://github.com/GoogleCloudPlatform/knowledge-catalog/tree/main/okf).
+Les champs `x-ar-…` indiquent sur combien d'essais repose une conclusion. Les valeurs de
+l'exemple sont fictives. [Spécification OKF v0.3](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md)
 
 ### Étapes
 
@@ -280,7 +309,12 @@ d'essais repose une conclusion. Les valeurs de l'exemple sont fictives. La synta
    Sat2Graph et quelques papiers récents d'extraction de routes. Faire ensuite créer les pages
    `Source`. Le hook pre-commit refuse les fichiers de plus de 1.5 Mo : garder les gros PDF hors
    de git et n'en versionner que la note.
-4. Valider le bundle, à la main ou avec un outil comme [okflib](https://pypi.org/project/okflib/).
+4. Valider le bundle avec le [validateur de référence v0.3](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/skills/okf-generate/scripts/validate.py).
+
+Le premier bundle contient six fiches de lecture, un compte rendu du pilote de Carhaix et les
+mesures qui étayent le constat sur le budget. Les PDF sont rangés dans `raw/papers/` en local.
+Le validateur de référence passe avec `--strict`. Les leçons issues de la référence sur le
+cluster viendront compléter le wiki. [Index du wiki](wiki/index.md)
 
 ## Phase 3 : écrire les skills
 
@@ -295,7 +329,15 @@ skill sert, et le dossier peut contenir des scripts.
 | --- | --- | --- |
 | `autoresearch` | Dérouler une vague : reprendre, lire, proposer, soumettre, décider, consigner | Les deux autres skills |
 | `slurm-trial` | Soumettre un essai par commit, attendre la vague, relever `metrics.json`, classer les échecs | `trial.slurm`, `wait_wave.sh`, `check_frozen.sh` |
-| `wiki-okf` | Règles OKF, gabarits de pages, lecture avant essai, écriture après, lint | Gabarits de pages |
+| `wiki-okf` | Règles OKF, gabarits de pages, lecture avant essai, écriture après, lint | Gabarits de pages, `scripts/check_wiki.py` |
+
+Les trois skills sont écrites. Le script de `wiki-okf` vérifie ce que le validateur OKF ne voit
+pas : un dossier par type de page, champs `x-ar-*`, mesures copiées dans `wiki/references/`,
+notes, liens, index et journal. `tests/test_wiki.py` le vérifie sur un wiki minimal, sur les
+gabarits remplis et sur `wiki/`. Par rapport au déroulé ci-dessous, `autoresearch` prépare chaque
+essai dans un worktree git, pour que le checkout de référence copié par `submit.sh` reste sur la
+base, et lit les scores dans `results.tsv` après la vérification de `trial_results.py collect`.
+`program.md` reste à écrire, à partir de `.claude/skills/autoresearch/program.template.md`.
 
 Le déroulé d'une vague, tel que l'écrit la skill `autoresearch` :
 
