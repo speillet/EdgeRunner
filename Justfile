@@ -33,7 +33,7 @@ test:
 
 # calculs en mémoire : pas de checkpoint, de dataset sur disque ni de modèle SAM
 unit:
-    uv run pytest -q tests/test_sampling.py tests/test_transforms.py tests/test_batch.py tests/test_imports.py tests/test_augment.py tests/test_metrics.py
+    uv run pytest -q tests/test_sampling.py tests/test_transforms.py tests/test_batch.py tests/test_imports.py tests/test_augment.py tests/test_metrics.py tests/test_topology.py tests/test_losses.py tests/test_schedule.py
 
 # format and auto-fix the code
 fmt:
@@ -43,6 +43,14 @@ fmt:
 # overlays + label stats + throughput (outputs/smoke; Hydra overrides, see configs/data.yaml)
 smoke *args:
     uv run python -m edgerunner.smoke {{args}}
+
+# SAM-Road++ for `steps` steps, configs/train.yaml over configs/data.yaml (--config, --out, key=value)
+train *args:
+    uv run python -m edgerunner.train {{args}}
+
+# metrics.json of a checkpoint on fold 0: just validate <run>/last.ckpt --config <yaml> --out <run>
+validate *args:
+    uv run python -m edgerunner.validate {{args}}
 
 # tiles.parquet + windows.parquet with road_graph_extractor's folds: just index <cog_dir> <out>
 index *args:

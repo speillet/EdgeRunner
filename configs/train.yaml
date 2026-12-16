@@ -1,0 +1,48 @@
+# SAM-Road++ on BD ORTHO: training settings, merged over configs/data.yaml (data protocol: gsd,
+# patch size, folds, labels, augmentation). A trial copies this file and edits it.
+#   uv run python -m edgerunner.train --config configs/train.yaml data_root=data/toy steps=8
+# Keys of configs/data.yaml may be overridden here for training (data.batch_size, augment.p...);
+# edgerunner.evaluate always scores with configs/data.yaml.
+# Distances are in metres; ${px:m,${gsd}} converts them to pixels at the run GSD.
+
+steps: 20000               # optimizer steps: a trial's budget, to calibrate (ROADMAP, phase 1)
+seed: 42                   # training seed; the validation patches keep the seed of data.yaml
+sam_ckpt: checkpoints/sam_vit_b_01ec64.pth
+val_every: 2000            # validation (losses, AP, topology F1) every N steps; null: none
+
+model:                     # SAM-Road keys, plus those of SAM-Road++ (arXiv 2411.16733)
+  SAM_VERSION: vit_b
+  SAM_CKPT_PATH: ${sam_ckpt}
+  BASE_LR: 0.001           # paper §5.3: Adam at 0.001
+  ENCODER_LR_FACTOR: 0.1   # SAM-Road: encoder at a tenth of the base LR
+  FREEZE_ENCODER: false
+  # paper §5.3, at 1 m/px: r = 8 px, extensions of 8 px, a 3 px wide line, n = 15, m = 20
+  NODE_RESAMPLING: true    # training: target nodes moved to the predicted mask maxima (§4.2)
+  RESAMPLE_RADIUS: ${px:8,${gsd}}
+  EXTENDED_LINE: true      # the classifier also reads the road mask along the pair line (§4.3)
+  EXTEND_LENGTH: ${px:8,${gsd}}
+  LINE_WIDTH: ${px:3,${gsd}}
+  EXTEND_SAMPLES: 15       # n, per extension
+  LINE_SAMPLES: 20         # m, between the nodes
+
+optim:                     # AdamW on the upstream groups; these defaults give the paper's Adam
+  weight_decay: 0.0        # upstream code: 0.1; never on biases, norms, position embeddings
+  warmup_frac: 0.0         # linear warmup over this share of the steps
+  min_lr_factor: 1.0       # LR at the last step, x each group's LR (1: constant, else cosine)
+  ema_decay: null          # e.g. 0.999: EMA of the weights, validated and saved in last.ckpt
+
+infer:                     # road graph scored by edgerunner.validate (paper §4.4, §5.3)
+  road_threshold: 0.5
+  keypoint_threshold: 0.5
+  topo_threshold: 0.5
+  road_nms: ${px:16,${gsd}}       # r1 = 16 px at 1 m/px
+  keypoint_nms: ${px:8,${gsd}}    # r2 = 8 px at 1 m/px
+
+trainer:                   # lightning.pytorch.Trainer arguments (steps sets max_steps)
+  accelerator: auto
+  devices: 1               # cluster: 3 with strategy ddp (one srun task per GPU)
+  num_nodes: 1
+  strategy: auto
+  precision: bf16-mixed    # A40, A2000: Ampere
+  log_every_n_steps: 20
+  num_sanity_val_steps: 0
