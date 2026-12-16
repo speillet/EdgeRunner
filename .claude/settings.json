@@ -1,0 +1,39 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(squeue *)",
+      "Bash(sacct *)",
+      "Bash(sbatch/check_frozen.sh *)",
+      "Bash(sbatch/wait_wave.sh *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git rev-parse *)",
+      "Bash(git status *)"
+    ],
+    "deny": [
+      "Edit(/.claude/settings.json)",
+      "Edit(/.gitattributes)",
+      "Edit(/frozen.txt)",
+      "Edit(/sbatch/check_frozen.sh)",
+      "Edit(/sbatch/wait_wave.sh)",
+      "Edit(/sbatch/trial_snapshot.py)",
+      "Edit(/sbatch/trial_results.py)",
+      "Edit(/configs/data.yaml)",
+      "Edit(/index/**)",
+      "Edit(/src/edgerunner/__init__.py)",
+      "Edit(/src/edgerunner/_sam_road.py)",
+      "Edit(/src/edgerunner/evaluate.py)",
+      "Edit(/src/edgerunner/metrics.py)",
+      "Edit(/src/edgerunner/data/batch.py)",
+      "Edit(/src/edgerunner/data/dataset.py)",
+      "Edit(/src/edgerunner/data/index.py)",
+      "Edit(/src/edgerunner/data/labels.py)",
+      "Edit(/src/edgerunner/data/raster.py)",
+      "Edit(/src/edgerunner/data/roads.py)",
+      "Edit(/src/edgerunner/data/sampling.py)",
+      "Edit(/src/edgerunner/data/transforms.py)",
+      "Edit(/third_party/sam_road)",
+      "Edit(/third_party/sam_road/**)"
+    ]
+  }
+}

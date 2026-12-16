@@ -1,10 +1,21 @@
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
+
+
+def test_claude_settings_protect_every_frozen_path() -> None:
+    settings = json.loads((REPO / ".claude" / "settings.json").read_text())
+    rules = set(settings["permissions"]["deny"])
+    paths = (REPO / "frozen.txt").read_text().splitlines()
+    for path in paths:
+        if path and not path.startswith("#"):
+            pattern = f"{path}**" if path.endswith("/") else path
+            assert f"Edit(/{pattern})" in rules
 
 
 def test_frozen_check_uses_base_list_and_detects_renamed_paths(tmp_path: Path) -> None:
