@@ -84,6 +84,26 @@ def test_pickle_drops_handles_without_closing_parent(raster_root: Path) -> None:
     reader.close()
 
 
+def test_open_checks_the_native_resolution_once_per_handle(
+    raster_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fine = {**PROFILE, "transform": Affine.translation(1000, 2000) @ Affine.scale(0.15, -0.15)}
+    with rasterio.open(raster_root / "fine.tif", "w", **fine) as dst:
+        dst.write(np.full((3, 8, 8), 128, dtype=np.uint8))
+    reader = RasterReader(str(raster_root), resolution=0.2)
+    with pytest.raises(ValueError, match=r"fine\.tif: native resolution 0\.15 × 0\.15 m.*0\.2 m"):
+        reader.open("fine.tif")
+    assert "fine.tif" not in reader._sources  # closed, not cached
+    matching = RasterReader(str(raster_root), resolution=0.15)
+    assert matching.open("fine.tif").res == (0.15, 0.15)
+    matching.close()
+    checks = []
+    monkeypatch.setattr(np, "allclose", lambda *a, **k: checks.append(a) or True)
+    first = reader.open("0.tif")
+    assert reader.open("0.tif") is first and len(checks) == 1  # cache hits skip the check
+    reader.close()
+
+
 def test_process_change_closes_inherited_handles(raster_root: Path) -> None:
     reader = RasterReader(str(raster_root))
     inherited = reader.open("0.tif")

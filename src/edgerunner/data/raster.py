@@ -58,10 +58,13 @@ def read_patch(src: Any, row: int, col: int, side: int, output_size: int) -> Ras
 
 
 class RasterReader:
-    def __init__(self, root: str, cache_size: int = 32):
+    """Handles ouverts sous `root`, en cache LRU. Avec `resolution` (m), chaque ouverture vérifie
+    la résolution native de la dalle : les conversions mètres → pixels en dépendent."""
+
+    def __init__(self, root: str, cache_size: int = 32, resolution: float | None = None):
         if cache_size < 1:
             raise ValueError("raster_cache_size must be >= 1")
-        self.root, self.cache_size = root, cache_size
+        self.root, self.cache_size, self.resolution = root, cache_size, resolution
         self._pid: int | None = None
         self._sources: OrderedDict[str, Any] = OrderedDict()
 
@@ -73,7 +76,15 @@ class RasterReader:
             self.close()
             self._pid = os.getpid()
         if uri not in self._sources:
-            self._sources[uri] = rasterio.open(f"{self.root}/{uri}")
+            src = rasterio.open(f"{self.root}/{uri}")
+            if self.resolution is not None and not np.allclose(src.res, self.resolution, rtol=1e-6):
+                xres, yres = src.res
+                src.close()
+                raise ValueError(
+                    f"{uri}: native resolution {xres:g} × {yres:g} m, "
+                    f"expected {self.resolution:g} m (native_gsd)"
+                )
+            self._sources[uri] = src
         self._sources.move_to_end(uri)
         if len(self._sources) > self.cache_size:
             _, evicted = self._sources.popitem(last=False)

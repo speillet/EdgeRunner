@@ -66,7 +66,7 @@ class IGNSamRoadDataset(Dataset[Sample]):
         self.root = str(root).rstrip("/")  # str: may become an http(s) prefix later
         self.samples_per_epoch, self.min_valid = samples_per_epoch, min_valid
         self.roads_cache_size = roads_cache_size
-        self.rasters = RasterReader(f"{self.root}/cog", raster_cache_size)
+        self.rasters = RasterReader(f"{self.root}/cog", raster_cache_size, resolution=native_gsd)
 
         self.patch = int(self.sam_cfg.PATCH_SIZE)
         native = self.patch * gsd / native_gsd
