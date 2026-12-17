@@ -37,3 +37,13 @@ def test_folds_group_zones_one_test_zone_per_dept_and_frozen_annotations() -> No
     assert all(len(f) == 1 for f in zones.values())  # a zone never straddles two folds
     folds = [f.pop() for f in zones.values()]
     assert sorted(folds) == ["0", "0", "1", "1", "2", "2", "3", "3", "4", "4", "test", "test"]
+
+
+def test_vintages_of_a_tile_share_its_zone_and_fold() -> None:
+    xy = [t for i in range(6) for t in cross(100 + 25 * i, 6800)]
+    one = {"035": tile_ids("035", xy)}
+    two = {"035": one["035"] + [t.replace("-2025-", "-2022-") for t in one["035"]]}
+    out = assign_folds(two)
+    for t in one["035"]:
+        assert out[t.replace("-2025-", "-2022-")] == out[t]
+    assert {t: out[t] for t in one["035"]} == assign_folds(one)  # numbering and draw unchanged

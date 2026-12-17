@@ -67,16 +67,22 @@ def clusters(xy: set[tuple[int, int]]) -> list[list[tuple[int, int]]]:
 def assign_folds(
     tile_ids: Mapping[str, Sequence[str]], n_test: int = 1, k: int = 5, seed: int = 0
 ) -> dict[str, tuple[str, str]]:
-    """{dept: tile ids} → {tile id: (zone_id, fold)}."""
+    """{dept: tile ids} → {tile id: (zone_id, fold)}.
+
+    Vintages of one tile (same place, other year) share its zone, hence its fold: the same ground
+    never serves both training and validation.
+    """
     zone_of: dict[str, str] = {}
     n = 0
     for dept in sorted(tile_ids):
         if dept not in BRETAGNE:
             zone_of.update(dict.fromkeys(tile_ids[dept], f"annot_{dept}"))
             continue
-        by_xy = {tile_xy(t): t for t in tile_ids[dept]}
+        by_xy: dict[tuple[int, int], list[str]] = {}
+        for t in tile_ids[dept]:
+            by_xy.setdefault(tile_xy(t), []).append(t)
         for group in clusters(set(by_xy)):
-            zone_of.update({by_xy[q]: str(n) for q in group})
+            zone_of.update({t: str(n) for q in group for t in by_xy[q]})
             n += 1
     rng, fold_of, j = np.random.default_rng(seed), {}, 0
     for dept in sorted(tile_ids):
