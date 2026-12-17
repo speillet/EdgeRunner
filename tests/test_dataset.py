@@ -78,6 +78,14 @@ def test_eval_grid_and_determinism(toy: Path) -> None:
     assert len(fine) == 16
 
 
+def test_eval_patch_larger_than_every_window_fails_with_both_sizes(toy: Path) -> None:
+    """256 px at 0.8 m cover 1024 COG px: the 512 px toy eval windows cannot hold one."""
+    sizes = r"1024 COG px \(204\.8 m\).*\(512 COG px, 102\.4 m\).*patch_size <= 128"
+    with pytest.raises(ValueError, match=sizes):
+        make(toy, ["4"], mode="eval", gsd=0.8)
+    assert len(make(toy, ["4"], mode="eval", patch=128, gsd=0.8)) == 4  # fits: one per window
+
+
 def test_same_footprint_at_0_8_m(toy: Path) -> None:
     a = make(toy, ["1"], patch=256, gsd=0.4).read(make(toy, ["1"]).tile("toy_1"), 0, 0)
     ds8 = make(toy, ["1"], patch=128, gsd=0.8)

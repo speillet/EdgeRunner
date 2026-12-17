@@ -39,5 +39,5 @@ def test_loaders_from_config(toy: Path) -> None:
 def test_loaders_stop_on_an_empty_validation(toy: Path) -> None:
     """A 256 px patch at 0.8 m covers 1024 COG px, more than the 512 px toy eval windows."""
     c = load_config([f"data_root={toy}", "gsd=0.8", "patch_size=256", "data.num_workers=0"])
-    with pytest.raises(ValueError, match=r"1024 COG px.*\(512 px\).*patch_size <= 128"):
+    with pytest.raises(ValueError, match=r"1024 COG px.*\(512 COG px.*patch_size <= 128"):
         build_loaders(c)
