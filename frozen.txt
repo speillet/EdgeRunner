@@ -9,7 +9,7 @@ sbatch/trial_results.py
 sbatch/requirements.txt
 uv.lock
 configs/data.yaml
-index/
+configs/index.sha256
 src/edgerunner/__init__.py
 src/edgerunner/_sam_road.py
 src/edgerunner/evaluate.py

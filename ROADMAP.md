@@ -164,7 +164,8 @@ Prérequis SAM-Road++, repris de l'audit (§9) :
 3. Lister les chemins figés dans `frozen.txt` :
    - le calcul du graph F1 (`src/edgerunner/metrics.py`) et le script d'évaluation ;
    - les labels (`src/edgerunner/data/{labels,roads}.py`) et les folds
-     (`src/edgerunner/data/index.py`, `index/*.parquet`) ;
+     (`src/edgerunner/data/index.py`, et les empreintes des index de référence dans
+     `configs/index.sha256`) ;
    - les seuils et la tolérance de l'évaluation ;
    - les versions des dépendances (`uv.lock`, `sbatch/requirements.txt`) : OpenCV, Shapely,
      SciPy et GDAL tracent les labels et calculent les scores.
