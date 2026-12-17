@@ -15,15 +15,17 @@ Avant la première soumission d'une session, depuis le checkout de référence d
 - `git status` est propre et le checkout est sur la base de la vague : `submit.sh` copie cet
   arbre comme infrastructure des jobs ;
 - les sous-modules sont initialisés (`just submodules`) ;
-- `DS` et `CONDA_ENV` sont ceux de `sbatch/common.sh` ou de `.env`, et
-  `PY=$CONDA_ENV/bin/python` (Python 3.12, nécessaire à `trial_snapshot.py`).
+- `DS` et `CONDA_ENV` sont ceux de `sbatch/common.sh` ou de `.env` ;
+- Claude Code a été lancé avec l'env conda `$CONDA_ENV` activé. `python` est alors le Python 3.12
+  de l'env, nécessaire à `trial_snapshot.py`. Les règles d'autorisation de
+  `.claude/settings.json` portent sur `python sbatch/…` : écrire les commandes sous cette forme.
 
 ## Soumettre un essai
 
 1. Archive. Elle refuse un commit qui touche aux chemins figés, et le dossier ne doit pas exister :
 
    ```bash
-   $PY sbatch/trial_snapshot.py prepare <base> <commit> <worktree>/configs/train.yaml $DS/trials/<NNN>-<k>
+   python sbatch/trial_snapshot.py prepare <base> <commit> <worktree>/configs/train.yaml $DS/trials/<NNN>-<k>
    ```
 
    `<base>` est le commit de référence de la vague, `<worktree>` le checkout de l'essai (propre).
@@ -40,7 +42,7 @@ Avant la première soumission d'une session, depuis le checkout de référence d
 3. Enregistrement, aussitôt :
 
    ```bash
-   $PY sbatch/trial_results.py record <id> $DS/trials/<NNN>-<k>/manifest.json <steps>
+   python sbatch/trial_results.py record <id> $DS/trials/<NNN>-<k>/manifest.json <steps>
    ```
 
    `<steps>` est la clé `steps` de la config de l'essai.
@@ -49,7 +51,7 @@ Avant la première soumission d'une session, depuis le checkout de référence d
 
 ```bash
 sbatch/wait_wave.sh <id> <id> ... > $DS/trials/<NNN>.tsv
-$PY sbatch/trial_results.py collect $DS/trials/<NNN>.tsv $DS/runs
+python sbatch/trial_results.py collect $DS/trials/<NNN>.tsv $DS/runs
 ```
 
 - Un seul appel à `wait_wave.sh` par vague, jamais de `squeue` en boucle. Code 124 : délai
@@ -58,7 +60,7 @@ $PY sbatch/trial_results.py collect $DS/trials/<NNN>.tsv $DS/runs
 - `collect` écrit l'état final et le graph F1 dans `results.tsv`. Il refuse un `metrics.json` dont
   le commit, l'empreinte de config, le nombre de pas ou le protocole ne correspond pas. Ne
   jamais saisir ni corriger un score à la main.
-- Dans une session neuve, `$PY sbatch/trial_results.py pending` liste les jobs sans état final :
+- Dans une session neuve, `python sbatch/trial_results.py pending` liste les jobs sans état final :
   reprendre à l'attente.
 
 ## Classer les échecs

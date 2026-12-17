@@ -16,7 +16,7 @@ graph F1 de référence et le seuil de bruit (phase 1 de la ROADMAP), s'arrêter
 
 ## Déroulé
 
-0. Reprise : si `$PY sbatch/trial_results.py pending` liste des jobs, ne rien proposer de
+0. Reprise : si `python sbatch/trial_results.py pending` liste des jobs, ne rien proposer de
    nouveau. Reprendre à l'étape 5 avec ces jobs.
 1. Lire `program.md`, puis le wiki (skill wiki-okf, « Lire avant de proposer »). Noter `<base>`,
    le commit de tête de la branche de recherche, et `<NNN>`, le numéro de la vague.
@@ -32,7 +32,7 @@ graph F1 de référence et le seuil de bruit (phase 1 de la ROADMAP), s'arrêter
 
    Y appliquer le changement. Garder dans `configs/train.yaml` le `steps` et le `seed` de
    `program.md`, les mêmes pour toute la vague. Vérifier que le code se charge
-   (`$PY -c "import edgerunner.models.samroadpp"`, et `just unit` si uv est installé), puis
+   (`python -c "import edgerunner.models.samroadpp"`, et `just unit` si uv est installé), puis
    commiter. Si `sbatch/check_frozen.sh <commit> <base>` échoue, abandonner l'hypothèse et le
    noter.
 4. Soumettre chaque essai, témoin compris, et l'enregistrer aussitôt (skill slurm-trial), sans
