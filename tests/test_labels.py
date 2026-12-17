@@ -5,6 +5,7 @@ from __future__ import annotations
 import addict
 import numpy as np
 import pytest
+import scipy.ndimage
 import shapely
 from affine import Affine
 
@@ -118,6 +119,40 @@ def test_points_follow_rotation_and_mirror(rot: int) -> None:
     road = np.rot90(lab.road_mask, rot, (0, 1))[:, ::-1]
     rc = np.clip(np.rint(mirror_points(pts, P)[:, ::-1]).astype(int), 0, P - 1)
     assert road[rc[:, 0], rc[:, 1]].mean() > 0.9
+
+
+def no_noise(monkeypatch: pytest.MonkeyPatch) -> None:
+    """sample_patch adds N(0, 1 px) to the points: zero, the points are the graph's."""
+    monkeypatch.setattr(np.random, "normal", lambda loc, scale, size: np.zeros(size))
+
+
+@pytest.mark.parametrize("rot", [1, 2, 3])
+def test_rotated_points_are_the_rotated_pixels(rot: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    no_noise(monkeypatch)
+    lab = render_window(T_JUNCTION, INV, P, GSD, CFG)
+    pts0, samples0 = topo_labels(SAM, lab, P, GSD, CFG, seed=1)
+    pts, samples = topo_labels(SAM, lab, P, GSD, CFG, rot=rot, seed=1)
+    x, y = pts0[:, 0], pts0[:, 1]  # np.rot90(a, 1, (0, 1)) sends pixel (x, y) to (y, P - 1 - x)
+    expected = {1: (y, P - 1 - x), 2: (P - 1 - x, P - 1 - y), 3: (P - 1 - y, x)}[rot]
+    np.testing.assert_allclose(pts, np.stack(expected, axis=1))
+    assert samples == samples0  # same draws: only the coordinates turn
+
+
+@pytest.mark.parametrize("flip", [False, True])
+@pytest.mark.parametrize("rot", [0, 1, 2, 3])
+def test_keypoints_sit_at_the_centre_of_their_disks(
+    rot: int, flip: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    no_noise(monkeypatch)
+    lab = render_window(T_JUNCTION, INV, P, GSD, CFG)
+    pts, _ = topo_labels(SAM, lab, P, GSD, CFG, rot=rot, seed=rot)
+    kp = np.rot90(lab.keypoint_mask, rot, (0, 1))
+    if flip:
+        pts, kp = mirror_points(pts, P), kp[:, ::-1]
+    disks, n = scipy.ndimage.label(kp)
+    assert n == 2  # junction and dead end, both kept by the NMS
+    for row, col in scipy.ndimage.center_of_mass(kp, disks, range(1, n + 1)):
+        assert np.abs(pts - [col, row]).max(axis=1).min() < 0.25
 
 
 def test_empty_window_gives_padding_sample() -> None:

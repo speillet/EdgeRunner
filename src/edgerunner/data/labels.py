@@ -20,6 +20,7 @@ from .. import px
 from .._sam_road import graph_utils, sam_dataset
 from .roads import Roads
 from .sampling import numpy_seed
+from .transforms import rotate_points
 
 Graph = dict[tuple[int, int], list[tuple[int, int]]]  # sat2graph adjacency, (row, col) nodes
 
@@ -158,7 +159,11 @@ def topo_labels(
     *,
     seed: int | None = None,
 ) -> tuple[np.ndarray, list[Any]]:
-    """`sample_patch` on the patch: points (x, y) in the patch frame + (pairs, connected, valid)."""
+    """`sample_patch` on the patch: points (x, y) in the patch frame + (pairs, connected, valid).
+
+    The points are rotated here, as `np.rot90(a, rot, (0, 1))` turns the images: upstream's
+    rotation turns about P/2 and lands 1 px off the rotated pixels.
+    """
     gen = WindowGraphLabeler(
         sam_cfg,
         labels.graph,
@@ -168,4 +173,5 @@ def topo_labels(
     )
     m = labels.margin
     with numpy_seed(seed):
-        return gen.sample_patch(((m, m), (m + size, m + size)), rot_index=rot)
+        points, samples = gen.sample_patch(((m, m), (m + size, m + size)), rot_index=0)
+    return rotate_points(points, rot, size), samples

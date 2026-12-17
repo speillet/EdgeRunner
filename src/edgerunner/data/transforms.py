@@ -13,6 +13,17 @@ def visible_pairs(points: np.ndarray, pairs: np.ndarray, pixel_valid: np.ndarray
     return point_valid[pairs].all(axis=-1)
 
 
+def rotate_points(points: np.ndarray, rot: int, size: int) -> np.ndarray:
+    """Points (x, y) d'un patch `size`² après `np.rot90(a, rot, (0, 1))` de ses images.
+
+    Un quart de tour envoie le pixel (x, y) en (y, size − 1 − x).
+    """
+    out = np.array(points, copy=True)
+    for _ in range(rot % 4):
+        out[:, 0], out[:, 1] = out[:, 1].copy(), size - 1 - out[:, 0]
+    return out
+
+
 def mirror_points(points: np.ndarray, size: int) -> np.ndarray:
     """Points (x, y) d'un patch `size`² après `np.flip(a, 1)` de ses images : x → size − 1 − x."""
     out = np.array(points, copy=True)
