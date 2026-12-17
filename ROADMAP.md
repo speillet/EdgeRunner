@@ -165,7 +165,9 @@ Prérequis SAM-Road++, repris de l'audit (§9) :
    - le calcul du graph F1 (`src/edgerunner/metrics.py`) et le script d'évaluation ;
    - les labels (`src/edgerunner/data/{labels,roads}.py`) et les folds
      (`src/edgerunner/data/index.py`, `index/*.parquet`) ;
-   - les seuils et la tolérance de l'évaluation.
+   - les seuils et la tolérance de l'évaluation ;
+   - les versions des dépendances (`uv.lock`, `sbatch/requirements.txt`) : OpenCV, Shapely,
+     SciPy et GDAL tracent les labels et calculent les scores.
 
    Décrire la zone modifiable dans `CLAUDE.md` : modèle, pertes, `data/augment.py`, config
    d'entraînement.

@@ -6,6 +6,8 @@ sbatch/check_frozen.sh
 sbatch/wait_wave.sh
 sbatch/trial_snapshot.py
 sbatch/trial_results.py
+sbatch/requirements.txt
+uv.lock
 configs/data.yaml
 index/
 src/edgerunner/__init__.py

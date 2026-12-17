@@ -18,6 +18,8 @@
       "Edit(/sbatch/wait_wave.sh)",
       "Edit(/sbatch/trial_snapshot.py)",
       "Edit(/sbatch/trial_results.py)",
+      "Edit(/sbatch/requirements.txt)",
+      "Edit(/uv.lock)",
       "Edit(/configs/data.yaml)",
       "Edit(/index/**)",
       "Edit(/src/edgerunner/__init__.py)",
