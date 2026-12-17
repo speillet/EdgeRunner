@@ -21,9 +21,25 @@ from . import metrics
 from .data.dataset import EvalPatches, IGNSamRoadDataset, collate_eval
 
 DATA_CONFIG = Path(__file__).resolve().parents[2] / "configs" / "data.yaml"
+# sha256 of the reference $DS/index, as `sha256sum tiles.parquet windows.parquet` prints them
+INDEX_REFERENCE = DATA_CONFIG.with_name("index.sha256")
 FOLD = "0"
 TOLERANCE_M = 5.0
 THRESHOLD = 0.5
+
+
+def index_matches_reference(indexes: Mapping[str, str], reference: Path) -> bool | None:
+    """Whether `indexes` ({tiles,windows}_sha256) equal the reference; None without a reference."""
+    if not reference.exists():
+        return None
+    expected = {}
+    for line in reference.read_text().splitlines():
+        if line.strip() and not line.lstrip().startswith("#"):
+            digest, name = line.split()
+            expected[f"{Path(name.lstrip('*')).stem}_sha256"] = digest.lower()
+    if set(expected) != {"tiles_sha256", "windows_sha256"}:
+        raise ValueError(f"{reference}: expected the sha256 of tiles.parquet and windows.parquet")
+    return all(indexes[key] == digest for key, digest in expected.items())
 
 
 class Prediction(Protocol):
@@ -127,6 +143,7 @@ def evaluate(
         ).hexdigest()
         for name in ("tiles", "windows")
     }
+    matches = index_matches_reference(indexes, INDEX_REFERENCE)  # before scoring: fails fast
     # the whole region: a tile on a department border reads its neighbour's roads too
     indexes["bdtopo_sha256"] = tree_sha256(data_root / "bdtopo" / "troncon")
     training_yaml = Path(training_config).read_bytes()
@@ -168,6 +185,7 @@ def evaluate(
         "tolerance_m": TOLERANCE_M,
         "threshold": THRESHOLD,
         **indexes,
+        "index_matches_reference": matches,
         **{name: value if math.isfinite(value) else None for name, value in values.items()},
     }
     output = Path(output_dir) / "metrics.json"

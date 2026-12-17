@@ -9,7 +9,8 @@ import numpy as np
 import pytest
 from torch import Tensor
 
-from edgerunner.evaluate import evaluate, tree_sha256
+import edgerunner.evaluate
+from edgerunner.evaluate import evaluate, index_matches_reference, tree_sha256
 
 
 def empty_graph(images: Tensor) -> list[SimpleNamespace]:
@@ -73,6 +74,46 @@ def test_bdtopo_fingerprint_follows_file_contents_and_names(tmp_path: Path) -> N
     assert tree_sha256(tmp_path / "troncon") != changed
     with pytest.raises(FileNotFoundError):
         tree_sha256(tmp_path / "missing")
+
+
+def test_metrics_say_whether_the_index_is_the_reference(
+    toy: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = tmp_path / "train.yaml"
+    cfg.write_text("seed: 9\n")
+    reference = tmp_path / "index.sha256"
+    monkeypatch.setattr(edgerunner.evaluate, "INDEX_REFERENCE", reference)
+    toy_hashes = {
+        name: hashlib.sha256((toy / "index" / f"{name}.parquet").read_bytes()).hexdigest()
+        for name in ("tiles", "windows")
+    }
+
+    def matches() -> bool | None:
+        out = evaluate(
+            empty_graph, toy, tmp_path / "run", commit="abc123", training_config=cfg, steps=8,
+            gsd=0.8, patch_size=128, max_patches=1,
+        )  # fmt: skip
+        return json.loads(out.read_text())["index_matches_reference"]
+
+    assert matches() is None  # no reference file
+    # as `sha256sum` prints them, paths included
+    reference.write_text(
+        f"# $DS/index\n{toy_hashes['tiles']}  /store/index/tiles.parquet\n"
+        f"{toy_hashes['windows']}  /store/index/windows.parquet\n"
+    )
+    assert matches() is True
+    reference.write_text(f"{'0' * 64}  tiles.parquet\n{toy_hashes['windows']}  windows.parquet\n")
+    assert matches() is False  # rebuilt elsewhere: other folds or windows
+
+
+def test_reference_must_list_both_indexes(tmp_path: Path) -> None:
+    reference = tmp_path / "index.sha256"
+    reference.write_text(f"{'a' * 64}  tiles.parquet\n")
+    indexes = {"tiles_sha256": "a" * 64, "windows_sha256": "b" * 64}
+    with pytest.raises(ValueError, match="tiles.parquet and windows.parquet"):
+        index_matches_reference(indexes, reference)
+    reference.write_text(f"{'A' * 64}  tiles.parquet\n{'b' * 64} *windows.parquet\n")
+    assert index_matches_reference(indexes, reference) is True  # case, binary-mode marker
 
 
 def test_incomplete_predictions_do_not_write_a_score(toy: Path, tmp_path: Path) -> None:

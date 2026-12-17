@@ -36,7 +36,7 @@
       "Edit(/sbatch/requirements.txt)",
       "Edit(/uv.lock)",
       "Edit(/configs/data.yaml)",
-      "Edit(/index/**)",
+      "Edit(/configs/index.sha256)",
       "Edit(/src/edgerunner/__init__.py)",
       "Edit(/src/edgerunner/_sam_road.py)",
       "Edit(/src/edgerunner/evaluate.py)",
