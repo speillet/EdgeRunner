@@ -2,12 +2,22 @@
 
 Dec 15, 2026 · @Stéphane
 
-## État au 2026-12-16
+## État au 2026-12-17
 
 - **Code cible** : SAM-Road++ adapté aux données IGN, dans ce dépôt. **Bloqué** : SAM-Road++ n'a
   pas de licence déclarée ([audit](docs/audit_phase1.md), §1 et §9). Aucun job GPU de la boucle
   ne part avant que ce blocage soit levé.
 - **Métrique** : graph F1 à 5 m sur le fold 0 (décidé le 2026-12-15).
+- **Protocole corrigé le 2026-12-17** (PR #25 à #31) :
+  - points du graphe tournés comme les images ;
+  - labels sans décalage d'un demi-pixel ;
+  - erreur claire si le patch dépasse les fenêtres d'éval ou si une dalle n'est pas à 0,2 m ;
+  - millésimes d'une même dalle dans le même fold ;
+  - empreinte de la BD TOPO dans `metrics.json` ;
+  - `uv.lock` et `sbatch/requirements.txt` figés.
+
+  Les labels d'éval ont changé : les scores du pilote ne sont plus comparables aux prochains.
+  Reste #15, les empreintes de référence de l'index (PR #32), qui attend celles de `$DS/index`.
 - **Vérifié localement avec SAM-Road** : lecture des données IGN, évaluation du fold 0 et rejet
   des modifications aux chemins figés. [Résultats du pilote](#pilote-local-du-2026-12-15).
 - **Suivi Slurm** : `wait_wave.sh` testé avec `sacct` simulé. `.claude/settings.json` protège les
@@ -30,7 +40,12 @@ Dec 15, 2026 · @Stéphane
   est réécrit d'après le papier sur la base de SAM-Road (MIT), sans le code des auteurs. La chaîne
   config, 2 pas, `last.ckpt`, `metrics.json` est testée sur CPU ; 20 pas en bf16 tournent sur la
   RTX A2000. Reste à décider si cette réécriture lève le blocage de licence.
-- **Faisable avant la levée du blocage** : les questions aux administrateurs (phase 0, étapes 1 et 2).
+- **Faisable avant la levée du blocage** :
+  - les questions aux administrateurs (phase 0, étapes 1 et 2) ;
+  - les règles d'autorisation de la boucle (étape 8) ;
+  - sur le cluster, la reconstruction de l'env conda par `sbatch/setup_env.sh`, puisque
+    `requirements.txt` a changé, puis `just cluster debug`, qui mesure le temps par pas sur les
+    3 A40.
 - Feuilles de route précédentes : [SAM-Road++ Autoresearch HPC](docs/archive/ROADMAP_SAM-Road++.md)
   (audit de la phase 1, backlog de recherche) et [SAM-Road](docs/archive/ROADMAP_SAM-Road.md)
   (journal des runs). Le code d'entraînement SAM-Road est sur la branche `SAM-Road`.
@@ -191,8 +206,22 @@ Prérequis SAM-Road++, repris de l'audit (§9) :
    `frozen.txt` et échoue s'il y a recoupement.
 8. Régler `.claude/settings.json` : autoriser `sbatch`, `squeue`, `sacct`, `scancel`, `git` et
    les trois scripts ; refuser l'écriture sur les chemins figés.
+
+   Déjà en place : le refus d'écriture sur les chemins figés, et les autorisations de `squeue`,
+   `sacct`, `check_frozen.sh`, `wait_wave.sh`, `git diff`, `git log`, `git rev-parse` et
+   `git status`. Restent à ajouter à la main, car Claude Code ne peut pas modifier ce fichier :
+   `bash sbatch/submit.sh trial *`, `python sbatch/trial_snapshot.py *`,
+   `python sbatch/trial_results.py *`, `scancel *`, `git worktree *`, `git add *`,
+   `git commit *` et `git merge --ff-only *`.
+
+   Les skills écrivent les commandes sous ces formes, Claude Code étant lancé avec l'env conda
+   activé. `sbatch` n'a pas besoin de règle : `submit.sh` l'appelle lui-même.
 9. Tester à la main : un job normal, puis un commit qui modifie le script d'évaluation, qui doit
    être rejeté.
+
+   Le rejet est vérifié en local sur de vrais commits. `trial_snapshot.py prepare` refuse le
+   commit de #7, qui modifie `labels.py` et `transforms.py`, sans écrire d'archive. Il archive
+   `main` sans erreur. Reste le job normal sur le cluster.
 
 ## Phase 1 : référence et calibrage du budget court
 
@@ -203,7 +232,14 @@ bruit et le nombre de pas d'un essai.
    reproduire un score publié de SAM-Road++ (audit, §6). Puis lancer un entraînement complet de
    référence : folds 1 à 4 en entraînement, graph F1 sur le fold 0.
 2. Choisir un budget court candidat, par exemple 5 à 10 % des pas d'un entraînement complet.
-   Pour SAM-Road, cela ferait 2 à 4 h sur 3 A40 ; c'est à recalculer pour SAM-Road++.
+   - SAM-Road tourne à 0,95 it/s sur 1 nœud × 3 A40, avec un batch de 4 par GPU : environ
+     3 400 pas par heure, plus 17 à 24 min de démarrage par job.
+   - SAM-Road++ ajoute environ 5,5 ms par pas pour le déplacement des nœuds et la ligne
+     prolongée (mesurés sur la RTX A2000), soit moins de 1 % d'un pas. Le rythme attendu est donc
+     le même ; `just cluster debug` le mesurera.
+   - Si l'entraînement complet garde les 20 000 pas de `configs/train.yaml` (environ 6 h), 5 à
+     10 % font 1 000 à 2 000 pas, soit 18 à 35 min d'entraînement. Le démarrage pèserait alors
+     autant que l'entraînement.
 3. Mesurer le bruit : lancer la config de référence au budget court avec 3 à 5 graines
    différentes. L'écart-type du graph F1 donne le seuil en dessous duquel un gain ne compte pas.
 4. Vérifier le substitut : prendre 3 à 5 variantes dont le classement en entraînement complet
