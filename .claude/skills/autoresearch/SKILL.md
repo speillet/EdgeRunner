@@ -23,22 +23,30 @@ graph F1 de référence et le seuil de bruit (phase 1 de la ROADMAP), s'arrêter
 2. Proposer K − 1 hypothèses distinctes, une phrase chacune, dans la direction de `program.md`.
    Écarter une technique en `status: deprecated` sans raison nouvelle. Le K-ième essai est le
    témoin.
-3. Préparer chaque hypothèse k dans un worktree, pour que le checkout de référence reste sur
-   `<base>` :
+3. Préparer chaque hypothèse k dans un worktree de `.worktrees/`, pour que le checkout de
+   référence reste sur `<base>` (les règles d'autorisation du projet couvrent ce dossier) :
 
    ```bash
-   git worktree add ../ar-<NNN>-<k> -b ar/<NNN>-<k> <base>
+   git worktree add .worktrees/ar-<NNN>-<k> -b ar/<NNN>-<k> <base>
    ```
 
-   Y appliquer le changement. Garder dans `configs/train.yaml` le `steps` et le `seed` de
-   `program.md`, les mêmes pour toute la vague. Vérifier que le code se charge
-   (`python -c "import edgerunner.models.samroadpp"`, et `just unit` si uv est installé), puis
-   commiter. Si `sbatch/check_frozen.sh <commit> <base>` échoue, abandonner l'hypothèse et le
-   noter.
+   Y appliquer le changement avec les outils d'édition. Garder dans `configs/train.yaml` le
+   `steps` et le `seed` de `program.md`, les mêmes pour toute la vague. Vérifier la syntaxe sans
+   exécuter le code de l'essai, qui ne tourne que dans son job, puis commiter :
+
+   ```bash
+   python -m compileall -q .worktrees/ar-<NNN>-<k>/src
+   git -C .worktrees/ar-<NNN>-<k> add -A
+   git -C .worktrees/ar-<NNN>-<k> commit -m "<hypothèse en une phrase>"
+   ```
+
+   Si `sbatch/check_frozen.sh <commit> <base>` échoue, abandonner l'hypothèse et le noter.
 4. Soumettre chaque essai, témoin compris, et l'enregistrer aussitôt (skill slurm-trial), sans
    dépasser le plafond de jobs simultanés de `program.md`.
-5. Attendre la vague par un seul appel à `sbatch/wait_wave.sh`, puis lancer
-   `trial_results.py collect` (skill slurm-trial).
+5. Attendre la vague, puis lancer `trial_results.py collect` (skill slurm-trial, « Attendre et
+   relever »). Une vague dure plus longtemps qu'une attente : si `wait_wave.sh` rend le code
+   124, elle tourne encore. En interactif, relancer l'attente. Sous
+   `sbatch/autoresearch_loop.sh`, terminer l'appel : le suivant reprendra à l'étape 0.
 6. Lire les graph F1 dans `results.tsv` seulement : `collect` les a vérifiés contre le commit,
    la config et le nombre de pas.
 7. Contrôler le témoin. S'il s'écarte du graph F1 de référence de plus que le seuil de bruit, la
@@ -53,8 +61,9 @@ graph F1 de référence et le seuil de bruit (phase 1 de la ROADMAP), s'arrêter
    Les autres essais au-dessus du témoin deviennent des candidats à retester sur la nouvelle
    base.
 9. Mettre à jour le wiki (skill wiki-okf, « Écrire après une vague »), puis commiter
-   `results.tsv` et `wiki/` sur la branche de recherche. Supprimer les worktrees
-   (`git worktree remove ../ar-<NNN>-<k>`) et garder les branches `ar/*`.
+   `results.tsv` et `wiki/` sur la branche de recherche (`git add results.tsv wiki`,
+   `git commit -m "vague <NNN>"`). Supprimer les worktrees
+   (`git worktree remove .worktrees/ar-<NNN>-<k>`) et garder les branches `ar/*`.
 
 ## Règles
 
@@ -64,3 +73,6 @@ graph F1 de référence et le seuil de bruit (phase 1 de la ROADMAP), s'arrêter
 - Un essai échoué reste dans `results.tsv` avec son état (tableau des échecs de slurm-trial).
 - Ne rien pousser ni fusionner dans `main` : la branche de recherche attend la relecture
   humaine.
+- Session sans personne au clavier (`sbatch/autoresearch_loop.sh`) : ne poser aucune question.
+  Une commande refusée faute de règle d'autorisation est une limite, pas un obstacle à
+  contourner par une autre commande : le noter dans `wiki/log.md` et s'arrêter.
