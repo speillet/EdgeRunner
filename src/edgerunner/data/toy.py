@@ -16,6 +16,8 @@ import cv2
 import numpy as np
 import shapely
 
+from .transforms import pixel_index
+
 X0, Y_TOP = 300_000.0, 6_800_000.0  # Bretagne-ish Lambert-93 origin
 
 
@@ -74,7 +76,7 @@ def _paint(
         ):
             continue
         xy = shapely.get_coordinates(rd["geometry"])
-        pts = np.stack([(xy[:, 0] - x0) / gsd, (Y_TOP - xy[:, 1]) / gsd], 1).round()
+        pts = pixel_index(np.stack([(xy[:, 0] - x0) / gsd, (Y_TOP - xy[:, 1]) / gsd], 1))
         width = max(1, round((rd["largeur_de_chaussee"] or 3.0) / gsd))
         cv2.polylines(canvas, [pts.astype(np.int32)], False, (128, 128, 128), thickness=width)
     if nodata_cols:
