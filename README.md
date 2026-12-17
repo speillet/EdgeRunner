@@ -65,6 +65,7 @@ EdgeRunner/
 │   │   └── upstream.py               chargement du model.py de sam_road (sous-module sam)
 │   ├── train.py                      entraînement pendant `steps` pas, last.ckpt
 │   ├── validate.py                   metrics.json d'un checkpoint via evaluate
+│   ├── debug.py                      debug seulement : 20 pas, score sur 8 patches, debug.json
 │   ├── evaluate.py                   score et provenance d'un essai sur le fold 0
 │   ├── metrics.py                    scores du graphe (tolérance en mètres), des masques et de la topologie
 │   └── smoke.py                      overlays PNG, stats des labels, débit du DataLoader
@@ -72,6 +73,7 @@ EdgeRunner/
 ├── sbatch/                      jobs SLURM du cluster interne (1 nœud × 3 A40)
 │   ├── smoke.slurm                   contrôle des données sur un nœud (CPU)
 │   ├── trial.slurm                   un essai : archive déballée, entraînement DDP, metrics.json
+│   ├── debug.slurm                   debug seulement : le pipeline d'un essai en quelques minutes
 │   ├── check_frozen.sh                vérification des fichiers d'évaluation et des labels
 │   ├── wait_wave.sh                   attente et états finaux d'une liste de jobs
 │   ├── trial_snapshot.py              archive d'un commit, de ses sous-modules et de sa config
@@ -197,8 +199,10 @@ Les distances sont écrites en mètres et converties par `${px:m,${gsd}}`. Passe
 | `just unit` | calculs en mémoire, sans jeu de données sur disque |
 | `just fmt` | formate et corrige automatiquement le code |
 | `just smoke data_root=/data` | overlays PNG, stats des labels, débit (`outputs/smoke`) |
+| `just debug [clé=valeur…]` | debug seulement : 20 pas sur le GPU local, sans SLURM, puis le score (§ Debug) |
 | `just index <cog_dir> <out>` | index des COG avec les folds de road_graph_extractor |
 | `just cluster smoke [clé=valeur…]` | `sbatch/submit.sh` : copie du code sur le store, puis job SLURM (§ Cluster) |
+| `just cluster debug [clé=valeur…]` | debug seulement : le même pipeline sur 1 nœud × 3 A40, en quelques minutes (§ Debug) |
 
 ## Données attendues (`data_root`)
 
@@ -264,6 +268,31 @@ le TSV. Une erreur de comptabilité renvoie le code 2 et un délai d'attente dé
 Utiliser `12345_2` pour identifier une tâche de tableau. Régler la fréquence avec
 `WAIT_WAVE_INTERVAL_SECONDS` (30 s par défaut) et, si nécessaire, la durée maximale avec
 `WAIT_WAVE_TIMEOUT_SECONDS`. [Documentation de sacct](https://slurm.schedmd.com/sacct.html)
+
+### Debug : vérifier le pipeline en quelques minutes
+
+`edgerunner.debug` sert seulement au debug. Il reprend `configs/train.yaml` (ou `--config`) et la
+réduit à 20 pas, avec une passe de validation aux pas 10 et 20. Il entraîne, score 8 patches du
+fold 0 avec `edgerunner.validate`, puis écrit `debug.json` : temps par pas, heures que
+prendraient les `steps` de la config à ce rythme, mémoire GPU maximale. Les `clé=valeur` passent
+après les réglages du debug, mais un run de debug refuse plus de 200 pas : au-delà, c'est un
+essai. Un score de debug ne compte jamais : ni archive, ni `results.tsv`.
+
+```bash
+just debug                      # GPU de cette machine, sans SLURM : data/toy, 512 px à 0,8 m/px
+just debug data_root=/data steps=50   # autres données, plus de pas
+just cluster debug              # 1 nœud × 3 A40 en DDP, config réelle, $DS/runs/debug_<job>
+```
+
+En local, `just debug` crée `data/toy` s'il manque et passe à 512 px à 0,8 m/px : 1 024 px à
+0,4 m ne tiennent pas sur les 12 Go d'une RTX A2000, même avec un batch de 1. Le temps extrapolé
+ne vaut alors pas pour un essai (`changed_from_config` dans `debug.json`).
+
+`sbatch/debug.slurm` lance le code du checkout soumis, modifications non commitées comprises,
+avec la config réelle et le DDP d'un essai. Il n'entraîne que sur le fold 1 : un nœud neuf ne
+copie que les COG des folds 0 et 1. La limite est d'une heure ; la première copie sur un nœud
+peut demander `SBATCH_TIMELIMIT=HH:MM:SS`. Son `debug.json` donne le temps par pas sur A40 : de
+quoi choisir les `steps` d'un essai qui tienne dans les 6 h de `trial.slurm`.
 
 ### Préparer une archive d'essai
 
