@@ -14,7 +14,6 @@ from typing import Any, cast
 
 import cv2
 import numpy as np
-import pandas as pd
 from hydra import compose, initialize_config_dir
 from omegaconf import DictConfig, OmegaConf
 from torch.utils.data import DataLoader
@@ -48,21 +47,10 @@ def build_loaders(cfg: DictConfig) -> tuple[DataLoader, DataLoader]:
 
 
 def check_val(ds: IGNSamRoadDataset, folds: list[str]) -> None:
-    """ValueError when `ds` (mode="eval") has no patch, with its cause: the eval grid skips the
-    windows smaller than the patch footprint, e.g. the 2048 COG px windows for a 1024 px patch
-    at 0.8 m (4096 COG px)."""
-    if len(ds):
-        return
-    wins = pd.read_parquet(f"{ds.root}/index/windows.parquet", columns=["fold", "size"])
-    sizes = wins.loc[wins["fold"].astype(str).isin(folds), "size"]
-    if len(sizes) and int(sizes.max()) < ds.native:
-        largest = int(sizes.max())
-        raise ValueError(
-            f"no validation patch: a {ds.patch} px patch at {ds.gsd} m covers {ds.native} COG px, "
-            f"more than the largest eval window ({largest} px); at gsd={ds.gsd}, use "
-            f"patch_size <= {largest * ds.patch // ds.native}"
-        )
-    raise ValueError(f"no validation patch in folds {folds}")
+    """ValueError when `ds` (mode="eval") has no patch. A patch larger than every eval window
+    already fails in IGNSamRoadDataset, with the patch size to use."""
+    if not len(ds):
+        raise ValueError(f"no validation patch in folds {folds}")
 
 
 def overlay(item: Sample, path: Path, max_side: int = 1024) -> None:

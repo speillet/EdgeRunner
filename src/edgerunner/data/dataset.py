@@ -68,7 +68,7 @@ class IGNSamRoadDataset(Dataset[Sample]):
         self.roads_cache_size = roads_cache_size
         self.rasters = RasterReader(f"{self.root}/cog", raster_cache_size)
 
-        self.patch = int(self.sam_cfg.PATCH_SIZE)
+        self.patch, self.native_gsd = int(self.sam_cfg.PATCH_SIZE), native_gsd
         native = self.patch * gsd / native_gsd
         self.native = round(native)  # window side in COG pixels
         if abs(native - self.native) > 1e-6:
@@ -102,6 +102,14 @@ class IGNSamRoadDataset(Dataset[Sample]):
             columns=["tile_id", "fold", "row_off", "col_off", "size"],
         )
         wins = wins[wins["fold"].astype(str).isin(folds) & wins["tile_id"].isin(self.tile_pos)]
+        if len(wins) and int(wins["size"].max()) < self.native:  # eval_grid would skip them all
+            largest, m = int(wins["size"].max()), self.native_gsd
+            raise ValueError(
+                f"no eval patch in folds {folds}: a {self.patch} px patch at {self.gsd} m covers "
+                f"{self.native} COG px ({self.native * m:g} m), more than the largest eval window "
+                f"({largest} COG px, {largest * m:g} m); at gsd={self.gsd}, use "
+                f"patch_size <= {largest * self.patch // self.native}"
+            )
         return eval_grid(
             [
                 (str(t), int(r), int(c), int(s))
