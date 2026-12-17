@@ -96,7 +96,8 @@ L'adaptateur fournit à [`edgerunner.evaluate`](src/edgerunner/evaluate.py) les 
 masques et le graphe prédits à partir des images. Le score de topologie interroge ensuite les
 paires BD TOPO. Le fold 0 et la tolérance de 5 m sont fixes. Le fichier `metrics.json` associe
 les scores au commit, à la configuration d'entraînement, au nombre de pas et aux empreintes des
-index et des patches de validation.
+index et des patches de validation. `index_matches_reference` dit si les index sont ceux de
+référence, dont les empreintes sont dans `configs/index.sha256` (`null` sans ce fichier).
 
 Depuis le checkout de référence, `sbatch/check_frozen.sh <essai> <base>` compare les deux commits
 aux chemins déclarés dans `frozen.txt`.
