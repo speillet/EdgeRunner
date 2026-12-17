@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+from functools import partial
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -18,25 +19,53 @@ def test_claude_settings_protect_every_frozen_path() -> None:
             assert f"Edit(/{pattern})" in rules
 
 
-def test_frozen_check_uses_base_list_and_detects_renamed_paths(tmp_path: Path) -> None:
-    def git(*args: str) -> str:
-        return subprocess.check_output(
-            [
-                "git",
-                "-c",
-                "user.name=EdgeRunner test",
-                "-c",
-                "user.email=edgerunner@example.invalid",
-                "-c",
-                "commit.gpgsign=false",
-                "-c",
-                "core.hooksPath=/dev/null",
-                *args,
-            ],
-            cwd=tmp_path,
-            text=True,
-        ).strip()
+def run_git(cwd: Path, *args: str) -> str:
+    """git in `cwd`, without the user's identity, signing or hooks."""
+    return subprocess.check_output(
+        [
+            "git",
+            "-c",
+            "user.name=EdgeRunner test",
+            "-c",
+            "user.email=edgerunner@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+            *args,
+        ],
+        cwd=cwd,
+        text=True,
+    ).strip()
 
+
+def test_frozen_check_rejects_a_dependency_update(tmp_path: Path) -> None:
+    """Labels and scores depend on OpenCV, Shapely, SciPy, GDAL...: their pins are frozen."""
+    git = partial(run_git, tmp_path)
+    git("init", "-q")
+    (tmp_path / "sbatch").mkdir()
+    shutil.copyfile(REPO / "sbatch" / "check_frozen.sh", tmp_path / "sbatch" / "check_frozen.sh")
+    shutil.copyfile(REPO / "frozen.txt", tmp_path / "frozen.txt")
+    for name in ("uv.lock", "sbatch/requirements.txt", "pyproject.toml"):
+        (tmp_path / name).write_text("opencv 4.10\n")
+    git("add", ".")
+    git("commit", "-qm", "reference")
+    base = git("rev-parse", "HEAD")
+    check = ["bash", str(tmp_path / "sbatch" / "check_frozen.sh"), "HEAD", base]
+
+    (tmp_path / "pyproject.toml").write_text("opencv 4.11\n")  # CI's `uv sync --locked` guards it
+    git("commit", "-qam", "declare a newer bound")
+    subprocess.run(check, check=True)
+    for name in ("uv.lock", "sbatch/requirements.txt"):
+        (tmp_path / name).write_text("opencv 4.11\n")
+    git("commit", "-qam", "update the lock")
+    blocked = subprocess.run(check, capture_output=True, text=True)
+    assert blocked.returncode == 1
+    assert "uv.lock" in blocked.stderr and "sbatch/requirements.txt" in blocked.stderr
+
+
+def test_frozen_check_uses_base_list_and_detects_renamed_paths(tmp_path: Path) -> None:
+    git = partial(run_git, tmp_path)
     git("init", "-q")
     (tmp_path / "sbatch").mkdir()
     script = tmp_path / "sbatch" / "check_frozen.sh"
