@@ -16,6 +16,7 @@ import hashlib
 import json
 import subprocess
 import time
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
@@ -96,7 +97,9 @@ def ema_callback(optim: Any, accelerator: str = "auto") -> EMAWeightAveraging | 
     return EMAWeightAveraging(device="cuda" if gpu else None, decay=float(decay))
 
 
-def main(argv: list[str] | None = None) -> Path:
+def main(argv: list[str] | None = None, callbacks: Sequence[Callback] = ()) -> Path:
+    """Train, then return the path of last.ckpt; `callbacks` join those of the run
+    (edgerunner.debug times the steps with one)."""
     from .models.samroadpp import SAMRoadPP
 
     parser = argparse.ArgumentParser(description="Train SAM-Road++ for `steps` steps.")
@@ -126,17 +129,17 @@ def main(argv: list[str] | None = None) -> Path:
     val_every = cfg.get("val_every")
     if val_every:  # in steps, across epochs (an epoch is data.samples_per_epoch patches)
         trainer_kw.update(val_check_interval=int(val_every), check_val_every_n_epoch=None)
-    callbacks: list[Callback] = [LearningRateMonitor("step")]
+    run_callbacks: list[Callback] = [LearningRateMonitor("step"), *callbacks]
     ema = ema_callback(cfg.optim, str(cfg.trainer.get("accelerator", "auto")))
     if ema is not None:
-        callbacks.append(ema)
+        run_callbacks.append(ema)
     trainer = pl.Trainer(
         **trainer_kw,
         max_steps=int(cfg.steps),
         max_epochs=-1,
         enable_checkpointing=False,  # last.ckpt only, written below
         logger=TensorBoardLogger(out, name="tb", version="", default_hp_metric=False),
-        callbacks=callbacks,
+        callbacks=run_callbacks,
     )
     if trainer.is_global_zero:
         out.mkdir(parents=True, exist_ok=True)

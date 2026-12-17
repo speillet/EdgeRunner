@@ -2,7 +2,7 @@
 # Submits sbatch/<mode>.slurm from a copy of this clone on the store: jobs cannot read /home, and
 # git cannot write on the CIFS store (chmod refused), so the clone itself stays in /home.
 #   bash sbatch/submit.sh <mode> [key=value...]     (= just cluster <mode> ...)
-# Modes: the sbatch/*.slurm files (smoke).
+# Modes: the sbatch/*.slurm files (smoke, debug, trial).
 # The copy (CODE) keeps .git for the provenance of the runs but not the ignored files (.env, .venv,
 # data...): the variables of .env reach the job through its environment. A job reads the copy when
 # it starts: submitting other code also changes the jobs still pending.

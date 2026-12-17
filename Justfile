@@ -52,11 +52,18 @@ train *args:
 validate *args:
     uv run python -m edgerunner.validate {{args}}
 
+# debug only, on this machine's GPU without Slurm: configs/train.yaml cut to 20 steps, then scored
+# (outputs/debug/<time>, debug.json). 12 GB GPU: 512 px at 0.8 m/px; the real 1024 px at 0.4 m
+# fit the A40s: just cluster debug. Overrides after the recipe win: just debug data_root=...
+debug *args:
+    test -f data/toy/index/tiles.parquet || uv run python -m edgerunner.data.toy data/toy
+    uv run python -m edgerunner.debug data_root=data/toy gsd=0.8 patch_size=512 {{args}}
+
 # tiles.parquet + windows.parquet with road_graph_extractor's folds: just index <cog_dir> <out>
 index *args:
     uv run python -m edgerunner.data.index {{args}}
 
-# SLURM job on the internal cluster, mode = smoke or trial (a sbatch/<mode>.slurm): copy of the
-# code on the store, then sbatch sbatch/<mode>.slurm from that copy (trial: just cluster trial <bundle>)
+# SLURM job on the internal cluster, mode = smoke, debug or trial (a sbatch/<mode>.slurm): copy of
+# the code on the store, then sbatch sbatch/<mode>.slurm from that copy (trial: just cluster trial <bundle>)
 cluster mode="smoke" *args:
     bash sbatch/submit.sh {{mode}} {{args}}
