@@ -78,6 +78,7 @@ EdgeRunner/
 │   ├── wait_wave.sh                   attente et états finaux d'une liste de jobs
 │   ├── trial_snapshot.py              archive d'un commit, de ses sous-modules et de sa config
 │   ├── trial_results.py               reprise des jobs et collecte des scores vérifiés
+│   ├── autoresearch_loop.sh           boucle de nuit : relance claude -p, une vague par appel
 │   ├── common.sh                     commun : env conda, index, copie sur le NVMe, run_ddp (srun + NCCL)
 │   ├── stage_data.sh                 copie NVMe sur un nœud, testable sans SLURM
 │   ├── setup_env.sh                  env conda des jobs (une fois, puis après chaque changement de uv.lock)
@@ -345,6 +346,43 @@ l'empreinte de configuration, le nombre de pas et le protocole de validation dan
 `metrics.json` terminé. Les jobs échoués gardent leur état Slurm. La colonne de score vaut
 `NA` pour ces jobs et pour les évaluations dont le graph F1 est indéfini. Une collecte invalide
 laisse le registre prêt pour une nouvelle tentative.
+
+### Lancer la boucle autoresearch
+
+L'agent est Claude Code lui-même : les skills `autoresearch`, `slurm-trial` et `wiki-okf` sont
+son programme, et `program.md` lui donne la direction de recherche. Il tourne sur le nœud de
+connexion, dans `tmux`, depuis le checkout de référence placé sur la branche de recherche, avec
+l'env conda activé. Les worktrees des essais vont dans `.worktrees/`, ignoré par git.
+
+- **En interactif**, pour relire les premières vagues une à une :
+
+  ```bash
+  export WAIT_WAVE_TIMEOUT_SECONDS=540   # une commande de Claude Code s'arrête au bout de 10 min
+  claude                                 # puis /autoresearch
+  ```
+
+- **En autonome**, la nuit : `sbatch/autoresearch_loop.sh` relance `claude -p` en mode
+  `dontAsk`, un appel toutes les 15 min.
+
+  ```bash
+  AUTORESEARCH_UNTIL=07:00 bash sbatch/autoresearch_loop.sh   # arrêt : touch logs/autoresearch.stop
+  ```
+
+  - Chaque appel lance une vague ou reprend celle en cours : l'état vit dans git, dans
+    `results.tsv` et dans Slurm. Un appel peut donc se terminer pendant que ses jobs tournent.
+  - Après `AUTORESEARCH_UNTIL`, le script ne lance plus de vague. Il relève la vague en cours,
+    puis s'arrête.
+  - `AUTORESEARCH_MAX_CALLS` (48 par défaut) borne le nombre d'appels, et
+    `AUTORESEARCH_BUDGET_USD` (5 par défaut) le coût de chacun.
+  - Le journal `logs/autoresearch_<date>.log` donne, pour chaque appel, son résultat, son coût
+    et les commandes refusées. En mode `dontAsk`, toute commande qu'aucune règle `allow` de
+    `.claude/settings.json` ne couvre est refusée sans question : une commande refusée signale
+    une règle manquante.
+
+Les règles `deny` de `.claude/settings.json` sont relatives à la racine du dépôt : elles ne
+couvrent pas les copies des fichiers figés dans `.worktrees/`. La garde des essais reste
+`check_frozen.sh`, que `trial_snapshot.py prepare` lance avant toute archive, puis la skill
+avant toute fusion.
 
 Les pièges déjà rencontrés sur ce cluster sont décrits dans l'ancienne feuille de route
 (§6 Pièges connus, §7 Journal).

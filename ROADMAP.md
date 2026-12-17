@@ -210,12 +210,22 @@ Prérequis SAM-Road++, repris de l'audit (§9) :
    Déjà en place : le refus d'écriture sur les chemins figés, et les autorisations de `squeue`,
    `sacct`, `check_frozen.sh`, `wait_wave.sh`, `git diff`, `git log`, `git rev-parse` et
    `git status`. Restent à ajouter à la main, car Claude Code ne peut pas modifier ce fichier :
-   `bash sbatch/submit.sh trial *`, `python sbatch/trial_snapshot.py *`,
-   `python sbatch/trial_results.py *`, `scancel *`, `git worktree *`, `git add *`,
-   `git commit *` et `git merge --ff-only *`.
+   - commandes : `bash sbatch/submit.sh trial *`, `python sbatch/trial_snapshot.py *`,
+     `python sbatch/trial_results.py *`, `python -m compileall *`, `scancel *`,
+     `git worktree *`, `git -C .worktrees/* add *`, `git -C .worktrees/* commit *`,
+     `git add *`, `git commit *` et `git merge --ff-only *` ;
+   - fichiers : `Edit(/.worktrees/**)` pour les essais et `Edit(/wiki/**)` pour le wiki.
 
    Les skills écrivent les commandes sous ces formes, Claude Code étant lancé avec l'env conda
-   activé. `sbatch` n'a pas besoin de règle : `submit.sh` l'appelle lui-même.
+   activé. `sbatch` n'a pas besoin de règle : `submit.sh` l'appelle lui-même. En mode `dontAsk`,
+   celui de `sbatch/autoresearch_loop.sh`, une commande sans règle est refusée sans question, et
+   le journal de la boucle la nomme. Un premier appel de la boucle sur le nœud de connexion dira
+   s'il manque une règle, par exemple pour la redirection de `wait_wave.sh` vers le store.
+
+   Les règles `deny` sont relatives à la racine du dépôt et ne couvrent pas les copies des
+   fichiers figés dans `.worktrees/`. `check_frozen.sh` les garde, avant toute archive et toute
+   fusion. Pour une seconde barrière, ajouter une règle `Edit(/.worktrees/*/<chemin>)` par
+   chemin figé.
 9. Tester à la main : un job normal, puis un commit qui modifie le script d'évaluation, qui doit
    être rejeté.
 
@@ -397,8 +407,8 @@ description: Déroule une vague d'essais de recherche autonome sur Slurm. À uti
    l'hypothèse et note-le.
 4. Soumets chaque essai par son hash de commit (skill slurm-trial).
    Écris aussitôt une ligne par job dans results.tsv, état submitted.
-5. Attends la fin de la vague par un seul appel à sbatch/wait_wave.sh.
-   N'interroge pas squeue en boucle.
+5. Attends la fin de la vague avec sbatch/wait_wave.sh, par tranches de
+   540 s au plus. N'interroge pas squeue en boucle.
 6. Relève le graph F1 uniquement dans $DS/runs/<job_id>/metrics.json,
    après avoir vérifié que le hash de commit du fichier est celui soumis.
 7. Contrôle le témoin : s'il s'écarte du graph F1 de référence de plus
@@ -415,14 +425,18 @@ description: Déroule une vague d'essais de recherche autonome sur Slurm. À uti
 Comme tout l'état vit dans git, `results.tsv` et le wiki, chaque vague peut démarrer dans une
 session neuve, y compris après une interruption en cours de vague. Deux façons de lancer :
 
-- en interactif, dans `tmux` : `claude`, puis `/autoresearch` ;
-- en script, une vague par appel : `claude -p "Lance une vague autoresearch"`, avec
-  `--allowedTools` pour les commandes autorisées, `--permission-mode dontAsk` et `--max-turns`.
+- en interactif, dans `tmux` : `export WAIT_WAVE_TIMEOUT_SECONDS=540`, `claude`, puis
+  `/autoresearch` ;
+- en script : `AUTORESEARCH_UNTIL=07:00 bash sbatch/autoresearch_loop.sh` relance
+  `claude -p --permission-mode dontAsk` toutes les 15 min. Chaque appel lance une vague ou
+  reprend celle en cours, dans la limite d'un budget par appel et d'un nombre d'appels.
 
-À vérifier sur votre version de Claude Code : la syntaxe du champ `allowed-tools` d'une skill et
-celle des règles de `settings.json`, dans la
-[documentation des skills](https://code.claude.com/docs/en/skills) et
-[des permissions](https://code.claude.com/docs/en/permissions).
+Une commande de Claude Code s'arrête au bout de 10 min, alors qu'une vague dure environ une
+heure. `wait_wave.sh` attend donc 540 s au plus. Son code 124 veut dire que la vague tourne
+encore : la session interactive relance l'attente, et l'appel scripté se termine, le suivant
+reprendra. Le README (« Lancer la boucle autoresearch ») détaille le script, et la
+[documentation des permissions](https://code.claude.com/docs/en/permissions) la syntaxe des
+règles.
 
 ## Phase 4 : faire tourner la boucle sur Slurm
 

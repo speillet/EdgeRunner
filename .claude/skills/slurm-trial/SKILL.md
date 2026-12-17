@@ -18,18 +18,22 @@ Avant la première soumission d'une session, depuis le checkout de référence d
 - `DS` et `CONDA_ENV` sont ceux de `sbatch/common.sh` ou de `.env` ;
 - Claude Code a été lancé avec l'env conda `$CONDA_ENV` activé. `python` est alors le Python 3.12
   de l'env, nécessaire à `trial_snapshot.py`. Les règles d'autorisation de
-  `.claude/settings.json` portent sur `python sbatch/…` : écrire les commandes sous cette forme.
+  `.claude/settings.json` portent sur `python sbatch/…` : écrire les commandes sous cette forme ;
+- `WAIT_WAVE_TIMEOUT_SECONDS` vaut 540 au plus. Une commande de Claude Code s'arrête au bout de
+  10 min, en arrière-plan comme au premier plan dans une session `claude -p`.
+  `sbatch/autoresearch_loop.sh` le fixe ; en interactif, l'exporter avant de lancer `claude`.
 
 ## Soumettre un essai
 
 1. Archive. Elle refuse un commit qui touche aux chemins figés, et le dossier ne doit pas exister :
 
    ```bash
-   python sbatch/trial_snapshot.py prepare <base> <commit> <worktree>/configs/train.yaml $DS/trials/<NNN>-<k>
+   python sbatch/trial_snapshot.py prepare <base> <commit> .worktrees/ar-<NNN>-<k>/configs/train.yaml $DS/trials/<NNN>-<k>
    ```
 
-   `<base>` est le commit de référence de la vague, `<worktree>` le checkout de l'essai (propre).
-   Pour le témoin, `<commit>` est `<base>` et la config celle de la base.
+   `<base>` est le commit de référence de la vague, `.worktrees/ar-<NNN>-<k>` le worktree propre
+   de l'essai. Pour le témoin, `<commit>` est `<base>` et la config `configs/train.yaml`, celle
+   de la base.
 2. Soumission :
 
    ```bash
@@ -37,7 +41,8 @@ Avant la première soumission d'une session, depuis le checkout de référence d
    ```
 
    Relever `<id>` dans « Submitted batch job <id> ». La limite est de 6 h ; pour un budget plus
-   long, préfixer la commande de `SBATCH_TIMELIMIT=HH:MM:SS`. N'ajouter aucun `key=value` après
+   long, préfixer la commande de `SBATCH_TIMELIMIT=HH:MM:SS`, en interactif seulement : une
+   règle d'autorisation ne couvre pas forcément ce préfixe. N'ajouter aucun `key=value` après
    l'archive : les réglages d'un essai vivent dans sa config, dont l'empreinte est vérifiée.
 3. Enregistrement, aussitôt :
 
@@ -50,13 +55,17 @@ Avant la première soumission d'une session, depuis le checkout de référence d
 ## Attendre et relever
 
 ```bash
+python sbatch/trial_results.py pending
 sbatch/wait_wave.sh <id> <id> ... > $DS/trials/<NNN>.tsv
 python sbatch/trial_results.py collect $DS/trials/<NNN>.tsv $DS/runs
 ```
 
-- Un seul appel à `wait_wave.sh` par vague, jamais de `squeue` en boucle. Code 124 : délai
-  `WAIT_WAVE_TIMEOUT_SECONDS` dépassé ; code 2 : comptabilité Slurm indisponible, réessayer plus
-  tard.
+- Attendre avec `wait_wave.sh` seul, jamais de `squeue` en boucle.
+- Code 124 : la vague tourne encore au bout de `WAIT_WAVE_TIMEOUT_SECONDS` (une vague dure
+  environ une heure), et le TSV est vide : ne pas collecter. En interactif, relancer
+  `wait_wave.sh` sur les jobs de `pending`. Sous `sbatch/autoresearch_loop.sh`, terminer
+  l'appel : le suivant reprendra l'attente.
+- Code 2 : comptabilité Slurm indisponible, réessayer plus tard.
 - `collect` écrit l'état final et le graph F1 dans `results.tsv`. Il refuse un `metrics.json` dont
   le commit, l'empreinte de config, le nombre de pas ou le protocole ne correspond pas. Ne
   jamais saisir ni corriger un score à la main.
