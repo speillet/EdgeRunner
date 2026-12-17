@@ -37,6 +37,21 @@ class Prediction(Protocol):
         ...
 
 
+def tree_sha256(root: Path) -> str:
+    """sha256 of the sorted (relative path, file sha256) pairs of every file under `root`."""
+    if not root.is_dir():
+        raise FileNotFoundError(f"{root} is not a directory")
+    digest = hashlib.sha256()
+    files = sorted((p.relative_to(root).as_posix(), p) for p in root.rglob("*") if p.is_file())
+    for name, path in files:
+        file_hash = hashlib.sha256()
+        with path.open("rb") as handle:
+            while chunk := handle.read(1 << 20):
+                file_hash.update(chunk)
+        digest.update(f"{name}\t{file_hash.hexdigest()}\n".encode())
+    return digest.hexdigest()
+
+
 def _graph_mask(prediction: Prediction, shape: tuple[int, ...]) -> np.ndarray:
     mask = np.zeros(shape, np.uint8)
     if not np.isfinite(prediction.points).all():
@@ -112,6 +127,8 @@ def evaluate(
         ).hexdigest()
         for name in ("tiles", "windows")
     }
+    # the whole region: a tile on a department border reads its neighbour's roads too
+    indexes["bdtopo_sha256"] = tree_sha256(data_root / "bdtopo" / "troncon")
     training_yaml = Path(training_config).read_bytes()
     seed = int(OmegaConf.create(training_yaml.decode("utf-8")).seed)
     cfg = OmegaConf.load(DATA_CONFIG)
