@@ -20,7 +20,7 @@ from .. import px
 from .._sam_road import graph_utils, sam_dataset
 from .roads import Roads
 from .sampling import numpy_seed
-from .transforms import rotate_points
+from .transforms import pixel_index, rotate_points
 
 Graph = dict[tuple[int, int], list[tuple[int, int]]]  # sat2graph adjacency, (row, col) nodes
 
@@ -68,7 +68,7 @@ def render_window(
             if len(xy) < 2:
                 continue
             cols, rows = inv_transform @ (xy[:, 0], xy[:, 1])
-            rc = np.rint(np.stack([rows, cols], axis=1) + m).astype(np.int64)
+            rc = pixel_index(np.stack([rows, cols], axis=1)) + m
             cv2.polylines(road, [rc[:, ::-1].astype(np.int32)], False, 1, thickness=width)
             nodes = [tuple(p) for p in rc.tolist()]
             for a, b in zip(nodes[:-1], nodes[1:], strict=True):

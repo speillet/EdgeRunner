@@ -3,6 +3,16 @@
 import numpy as np
 
 
+def pixel_index(coords: np.ndarray) -> np.ndarray:
+    """Indice du pixel qui contient chaque coordonnée pixel continue : le pixel k couvre [k, k + 1).
+
+    Une coordonnée à moins de 1e-6 px d'un coin de pixel compte comme sur ce coin : les sommets
+    de la BD TOPO, au centimètre, tombent souvent sur des coins, et l'erreur d'arrondi de la
+    transformation inverse ne doit pas choisir leur côté.
+    """
+    return np.floor(np.asarray(coords) + 1e-6).astype(np.int64)
+
+
 def visible_pairs(points: np.ndarray, pairs: np.ndarray, pixel_valid: np.ndarray) -> np.ndarray:
     """Vrai si les deux points (x,y), arrondis au pixel le plus proche, sont visibles."""
     rc = np.floor(points[:, ::-1] + 0.5).astype(int)

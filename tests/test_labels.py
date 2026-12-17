@@ -70,6 +70,19 @@ def test_road_mask_is_3_m_wide() -> None:
     assert col[128] == 1 and 6 <= col.sum() <= 10  # 3 m = 8 px at 0.4 m
 
 
+@pytest.mark.parametrize("frac", [0.0, 0.1, 0.5, 0.7, 0.9])
+def test_roads_fall_in_the_pixel_that_holds_them(frac: float) -> None:
+    """Pixel k covers [k, k + 1): a road at continuous column 10.7 is drawn in column 10."""
+    vertical = roads([(-50, 10 + frac), (300, 10 + frac)])
+    horizontal = roads([(20 + frac, -50), (20 + frac, 300)])
+    one_px = LabelConfig(road_width_m=GSD)
+    lab = render_window(vertical, INV, P, GSD, one_px)
+    assert np.flatnonzero(lab.road_mask.any(0)).tolist() == [10]
+    assert np.flatnonzero(centreline(lab, P).any(0)).tolist() == [10]
+    lab = render_window(horizontal, INV, P, GSD, one_px)
+    assert np.flatnonzero(lab.road_mask.any(1)).tolist() == [20]
+
+
 def test_real_width_option() -> None:
     r = Roads.from_geoms([shapely.LineString([w(128, -600), w(128, 900)])], [10.0])
     road = render_window(r, INV, P, GSD, LabelConfig(road_width_m=None)).road_mask
