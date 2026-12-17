@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 from torch import Tensor
 
-from edgerunner.evaluate import evaluate
+from edgerunner.evaluate import evaluate, tree_sha256
 
 
 def empty_graph(images: Tensor) -> list[SimpleNamespace]:
@@ -52,6 +52,27 @@ def test_trials_use_the_same_fold_and_patches_across_training_seeds(toy: Path, t
         assert result["graph_f1"] == 0 and result["graph_precision"] is None
         results.append(result)
     assert results[0]["patches_sha256"] == results[1]["patches_sha256"]
+    assert results[0]["bdtopo_sha256"] == results[1]["bdtopo_sha256"]
+    assert results[0]["bdtopo_sha256"] == tree_sha256(toy / "bdtopo" / "troncon")
+
+
+def test_bdtopo_fingerprint_follows_file_contents_and_names(tmp_path: Path) -> None:
+    part = tmp_path / "troncon" / "dept=99"
+    part.mkdir(parents=True)
+    (part / "a.parquet").write_bytes(b"roads")
+    first = tree_sha256(tmp_path / "troncon")
+    assert tree_sha256(tmp_path / "troncon") == first
+    (part / "a.parquet").write_bytes(b"roadz")  # re-exported file
+    changed = tree_sha256(tmp_path / "troncon")
+    assert changed != first
+    (part / "a.parquet").rename(part / "b.parquet")
+    assert tree_sha256(tmp_path / "troncon") not in (first, changed)
+    (part / "b.parquet").rename(part / "a.parquet")
+    (tmp_path / "troncon" / "dept=98").mkdir()
+    (tmp_path / "troncon" / "dept=98" / "stale.parquet").write_bytes(b"old")  # left on the NVMe
+    assert tree_sha256(tmp_path / "troncon") != changed
+    with pytest.raises(FileNotFoundError):
+        tree_sha256(tmp_path / "missing")
 
 
 def test_incomplete_predictions_do_not_write_a_score(toy: Path, tmp_path: Path) -> None:
