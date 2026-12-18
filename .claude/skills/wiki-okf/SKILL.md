@@ -78,10 +78,12 @@ page depuis `templates/source.md` et l'ajouter à `sources/index.md`. Citer la v
 ## Contrôler
 
 ```bash
-uv run python .claude/skills/wiki-okf/scripts/check_wiki.py wiki
+python .claude/skills/wiki-okf/scripts/check_wiki.py wiki
 ```
 
-Sur le cluster, lancer le script avec le Python de l'env conda : il ne demande que PyYAML. Il
+`python` est celui de l'env conda, avec lequel Claude Code est lancé (skill slurm-trial) : le
+script ne demande que PyYAML, et la règle d'autorisation de `.claude/settings.json` porte sur
+cette forme. En local, hors de l'env conda : `uv run python` au lieu de `python`. Le script
 vérifie les règles ci-dessus : types et dossiers, champs `x-ar-*`, mesures citées, notes, liens,
 index et journal. Corriger chaque erreur avant de commiter. Le validateur de référence OKF
 (`validate.py wiki --strict`) complète ce contrôle pendant la passe de lint, s'il est installé.
