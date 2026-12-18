@@ -211,7 +211,8 @@ Prérequis SAM-Road++, repris de l'audit (§9) :
    `sacct`, `check_frozen.sh`, `wait_wave.sh`, `git diff`, `git log`, `git rev-parse` et
    `git status`. Restent à ajouter à la main, car Claude Code ne peut pas modifier ce fichier :
    - commandes : `bash sbatch/submit.sh trial *`, `python sbatch/trial_snapshot.py *`,
-     `python sbatch/trial_results.py *`, `python -m compileall *`, `scancel *`,
+     `python sbatch/trial_results.py *`, `python -m compileall *`,
+     `python .claude/skills/wiki-okf/scripts/check_wiki.py *`, `scancel *`,
      `git worktree *`, `git -C .worktrees/* add *`, `git -C .worktrees/* commit *`,
      `git add *`, `git commit *` et `git merge --ff-only *` ;
    - fichiers : `Edit(/.worktrees/**)` pour les essais et `Edit(/wiki/**)` pour le wiki.
