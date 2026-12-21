@@ -4,8 +4,10 @@
 # NVME, RUN_NAME (default samroad), OUT (default $DS/runs/<RUN_NAME>_<job>, or $DS/runs/<job> when
 # RUN_NAME is set empty, as for a trial; + /fold<k> for the task k of an array),
 # INDEX_DIR (default $DS/index if present, else rebuilt in $OUT/index by
-# edgerunner.data.index), FOLDS (folds whose COGs are copied), CLEARML_* (keys in .env: ClearML
-# task of each run, mirroring TensorBoard, see src/edgerunner/tracking.py; CLEARML=0 turns it off).
+# edgerunner.data.index), FOLDS (folds whose COGs are copied), BDTOPO_REGIONS (BD TOPO exports
+# of $DS/bdtopo copied, default "bretagne annot_depts": see sbatch/stage_data.sh), CLEARML_*
+# (keys in .env: ClearML task of each run, mirroring TensorBoard, see src/edgerunner/tracking.py;
+# CLEARML=0 turns it off).
 # Leaves PY (python of the conda env), ARGS (Hydra overrides of configs/data.yaml for the NVMe
 # copy), SAM_CKPT (SAM ViT-B weights on the NVMe) and run_ddp.
 set -euo pipefail

@@ -41,6 +41,7 @@ def test_staging_propagates_background_copy_failure(tmp_path: Path, fail_copy: b
         "SLURM_JOB_ID": f"edgerunner_test_{os.getpid()}_{int(fail_copy)}",
         "COPIED": str(copied),
         "FAIL_COPY": str(int(fail_copy)),
+        "BDTOPO_REGIONS": "bretagne",
     }
     result = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True)
     assert (result.returncode != 0) == fail_copy, result.stderr
@@ -49,9 +50,9 @@ def test_staging_propagates_background_copy_failure(tmp_path: Path, fail_copy: b
     assert not list(Path("/tmp").glob(f"samroad_{env['SLURM_JOB_ID']}_*"))
 
 
-def test_staging_mirrors_the_bd_topo_partitions(tmp_path: Path) -> None:
-    """A re-export or a region dropped from the store leaves no parquet file on the NVMe, which
-    read_roads would still read; a department in two regions stops the copy."""
+def test_staging_copies_only_the_protocol_regions(tmp_path: Path) -> None:
+    """troncon/ holds the files of bretagne and annot_depts alone, both copies of a partition they
+    share (dept=00), and nothing left by a re-export or by a region dropped from the list."""
     script = Path(__file__).resolve().parents[1] / "sbatch/stage_data.sh"
     store, nvme, tiles = tmp_path / "store", tmp_path / "nvme", tmp_path / "tiles.txt"
     for d in ("index", "cog", "checkpoints"):
@@ -64,39 +65,51 @@ def test_staging_mirrors_the_bd_topo_partitions(tmp_path: Path) -> None:
         p.mkdir(parents=True, exist_ok=True)
         return p
 
-    def stage() -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    def stage(**extra: str) -> tuple[subprocess.CompletedProcess[str], list[str]]:
         env = {
-            **os.environ,
+            **{k: v for k, v in os.environ.items() if k != "BDTOPO_REGIONS"},
             "DS": str(store),
             "NVME": str(nvme),
             "INDEX_DIR": str(store / "index"),
             "CKPT": "sam.pth",
             "TILES": str(tiles),
             "SLURM_JOB_ID": f"edgerunner_test_{os.getpid()}_bdtopo",
+            **extra,
         }
         result = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True)
         troncon = nvme / "bdtopo/troncon"
         return result, sorted(p.relative_to(troncon).as_posix() for p in troncon.rglob("*.parquet"))
 
-    (part("bretagne", "35") / "part-0.parquet").write_text("old export")
-    (part("annot_depts", "01") / "part-0.parquet").write_text("ain")
+    (part("bretagne", "35") / "data_0.parquet").write_text("ille-et-vilaine")
+    (part("bretagne", "00") / "data_0.parquet").write_text("bretagne, no department")
+    (part("annot_depts", "00") / "data_0.parquet").write_text("east, no department")
+    (part("annot_depts", "04") / "data_0.parquet").write_text("alpes")
+    (part("france_annot", "00") / "data_0.parquet").write_text("other export")
+    (part("pseudo_m75", "04") / "data_0.parquet").write_text("other export")
     result, files = stage()
     assert result.returncode == 0, result.stderr
-    assert files == ["dept=01/part-0.parquet", "dept=35/part-0.parquet"]
+    assert files == [
+        "dept=00/annot_depts__data_0.parquet",
+        "dept=00/bretagne__data_0.parquet",
+        "dept=04/annot_depts__data_0.parquet",
+        "dept=35/bretagne__data_0.parquet",
+    ]
+    shared = nvme / "bdtopo/troncon/dept=00"
+    assert (shared / "bretagne__data_0.parquet").read_text() == "bretagne, no department"
+    assert (shared / "annot_depts__data_0.parquet").read_text() == "east, no department"
 
-    (part("bretagne", "35") / "part-0.parquet").unlink()  # re-exported under another name
+    (part("bretagne", "35") / "data_0.parquet").unlink()  # re-exported under another name
     (part("bretagne", "35") / "part-00000.parquet").write_text("new export")
-    shutil.rmtree(store / "bdtopo/annot_depts")
-    result, files = stage()
+    result, files = stage(BDTOPO_REGIONS="bretagne")
     assert result.returncode == 0, result.stderr
-    assert files == ["dept=35/part-00000.parquet"]
-    assert "dept=01 no longer on the store" in result.stdout
+    assert files == ["dept=00/bretagne__data_0.parquet", "dept=35/bretagne__part-00000.parquet"]
+    assert [p.name for p in (nvme / "bdtopo/regions").iterdir()] == ["bretagne"]
+    assert not list((nvme / "bdtopo").glob("troncon.*"))
 
-    part("annot_depts", "35")
-    result, files = stage()
+    result, files = stage(BDTOPO_REGIONS="bretagne bretgane")  # a typo stops before any change
     assert result.returncode == 1
-    assert "dept=35 in two BD TOPO regions: annot_depts and bretagne" in result.stderr
-    assert files == ["dept=35/part-00000.parquet"]  # nothing copied or removed
+    assert "no BD TOPO partition in" in result.stderr and "bretgane" in result.stderr
+    assert files == ["dept=00/bretagne__data_0.parquet", "dept=35/bretagne__part-00000.parquet"]
 
 
 @pytest.mark.parametrize("stale", [False, True])

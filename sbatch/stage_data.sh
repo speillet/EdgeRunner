@@ -2,37 +2,43 @@
 # Copie des données sur un nœud ; variables DS, NVME, TILES, INDEX_DIR, CKPT et SLURM_JOB_ID.
 set -euo pipefail
 t0=$(date +%s)
-mkdir -p "$NVME/index" "$NVME/cog" "$NVME/bdtopo/troncon"
+mkdir -p "$NVME/index" "$NVME/cog" "$NVME/bdtopo/regions"
 rsync -a "$INDEX_DIR/" "$NVME/index/"
-# every region side by side in troncon/ (dept=XX partitions): bretagne, annot_depts (ext_test)...
-# read_roads reads all of troncon/: a parquet file left by an older export would add its roads.
-# --delete goes partition by partition, since one on troncon/ would drop the other regions.
+# BD TOPO: only the regions of the protocol, bretagne (folds 0-4, test) and annot_depts (ext_test).
+# Other exports on the store (france_annot, pseudo_m75...) are left out: read_roads reads all of
+# troncon/, so a stray region would add or replace roads. Two regions may share a partition
+# (dept=00: roads outside any department), so each region is mirrored in regions/<region>/ and
+# troncon/ is rebuilt with hard links named <region>__<file>: no file of one hides the other's.
+BDTOPO_REGIONS=${BDTOPO_REGIONS:-bretagne annot_depts}
 shopt -s nullglob
-parts=("$DS"/bdtopo/*/troncon/dept=*/)
-[ "${#parts[@]}" -gt 0 ] || { echo "no BD TOPO partition in $DS/bdtopo/*/troncon" >&2; exit 1; }
-parts=("${parts[@]%/}")
-declare -A region_of=()
-for part in "${parts[@]}"; do
-  dept=${part##*/}
-  region=${part%/troncon/*}
-  region=${region##*/}
-  if [ -n "${region_of[$dept]:-}" ]; then
-    echo "$dept in two BD TOPO regions: ${region_of[$dept]} and $region" >&2
-    exit 1
-  fi
-  region_of[$dept]=$region
+for region in $BDTOPO_REGIONS; do
+  src=$DS/bdtopo/$region/troncon
+  parts=("$src"/dept=*/)
+  [ "${#parts[@]}" -gt 0 ] || { echo "no BD TOPO partition in $src" >&2; exit 1; }
 done
-for part in "${parts[@]}"; do
-  rsync -a --delete "$part" "$NVME/bdtopo/troncon/"
+for region in "$NVME"/bdtopo/regions/*/; do
+  region=${region%/}
+  if [[ " $BDTOPO_REGIONS " != *" ${region##*/} "* ]]; then rm -rf "$region"; fi
 done
-for part in "$NVME"/bdtopo/troncon/dept=*/; do
-  part=${part%/}
-  if [ -z "${region_of[${part##*/}]:-}" ]; then
-    echo "$(hostname): ${part##*/} no longer on the store, removed from the NVMe"
-    rm -rf "$part"
-  fi
+for region in $BDTOPO_REGIONS; do
+  mkdir -p "$NVME/bdtopo/regions/$region"
+  rsync -a --delete "$DS/bdtopo/$region/troncon/" "$NVME/bdtopo/regions/$region/"
 done
+# built beside troncon/ then swapped in: a job already training on this node keeps its files
+next=$NVME/bdtopo/troncon.$SLURM_JOB_ID
+rm -rf "$next" && mkdir -p "$next"
+for region in $BDTOPO_REGIONS; do
+  for f in "$NVME/bdtopo/regions/$region"/dept=*/*.parquet; do
+    part=${f%/*}
+    mkdir -p "$next/${part##*/}"
+    ln "$f" "$next/${part##*/}/${region}__${f##*/}"
+  done
+done
+if [ -e "$NVME/bdtopo/troncon" ]; then mv "$NVME/bdtopo/troncon" "$NVME/bdtopo/troncon.old.$SLURM_JOB_ID"; fi
+mv "$next" "$NVME/bdtopo/troncon"
+rm -rf "$NVME/bdtopo/troncon.old.$SLURM_JOB_ID"
 shopt -u nullglob
+echo "$(hostname): BD TOPO regions $BDTOPO_REGIONS"
 rsync -a "$DS/checkpoints/$CKPT" "$NVME/"
 split -n l/8 "$TILES" "/tmp/samroad_${SLURM_JOB_ID}_"  # 8 parallel copies from CIFS
 pids=()

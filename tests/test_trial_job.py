@@ -112,6 +112,7 @@ def test_trial_job_trains_scores_and_is_collected(toy: Path, tmp_path: Path) -> 
     }
     env.update(
         PATH=f"{tmp_path / 'bin'}:{env['PATH']}",
+        BDTOPO_REGIONS="toy",
         SLURM_SUBMIT_DIR=str(code),
         SLURM_JOB_ID=job,
         SLURM_JOB_NAME="trial",
