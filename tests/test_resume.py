@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -16,6 +17,14 @@ from lightning.pytorch.callbacks import Callback
 from edgerunner import train
 
 REPO = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(autouse=True)
+def drop_checkpoints(tmp_path: Path) -> Iterator[None]:
+    """A checkpoint of the ViT-B weighs ~1 GB: none left in pytest's kept temporary directories."""
+    yield
+    for ckpt in tmp_path.rglob("*.ckpt"):
+        ckpt.unlink()
 
 
 @pytest.fixture(scope="module")
