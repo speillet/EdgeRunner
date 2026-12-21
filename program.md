@@ -1,0 +1,89 @@
+# Programme de recherche
+
+Lu par la skill autoresearch au début de chaque vague. Le mainteneur l'ajuste chaque matin, après
+la lecture de `wiki/log.md` (feuille de route, phase 4). Objectif : le graph F1 à 5 m sur le
+fold 0, mesuré par `edgerunner.evaluate` et relevé dans `results.tsv`.
+
+**État au 2026-12-21 : la boucle ne démarre pas encore.** Le graph F1 de référence, le seuil de
+bruit et le budget d'un essai viennent de la phase 1, qui n'a pas tourné. Tant qu'une de ces
+valeurs vaut `<phase 1>`, s'arrêter et le dire, sans lancer de job.
+
+## Direction
+
+Un seul changement par essai, pour savoir ce qui produit l'effet. Commencer par les changements
+peu coûteux et les plus probables, puis seulement les changements d'architecture. Avant de
+proposer une hypothèse, lire le wiki : ne pas reprendre une technique en `status: deprecated`
+sans raison nouvelle, et préférer retester une piste en confiance `low` plutôt que d'en ouvrir
+une voisine.
+
+### Axes, par ordre de priorité
+
+1. **Recette d'optimisation** (`configs/train.yaml`, `optim` et `model`). La base suit le papier :
+   Adam à LR constant, encodeur à un dixième du LR. Pistes :
+   - montée linéaire (`warmup_frac`) puis cosinus (`min_lr_factor`) ;
+   - weight decay (`weight_decay`, 0,05 sur la branche SAM-Road) ;
+   - moyenne exponentielle des poids (`ema_decay`, par exemple 0,999) ;
+   - `BASE_LR` et `ENCODER_LR_FACTOR`.
+
+   Au budget court, un planning se termine plus tôt qu'en entraînement complet : un gain de
+   planning est à confirmer en entraînement complet avant d'être tenu pour acquis.
+2. **Augmentations** (`data/augment.py`, sections `augment` et `data.flip`). L'effet de la
+   couleur et du miroir reste à mesurer : au pilote, les graphes étaient encore vides
+   ([technique couleur-miroir](wiki/techniques/couleur-miroir.md)). Autres pistes : force des
+   jitters, flou, et augmentations radiométriques propres aux orthophotos (ombres, saisons).
+3. **Pertes** (`models/losses.py`, `models/samroadpp.py`). Les pixels de route et surtout de
+   carrefour sont minoritaires dans un patch : Dice ou Focal pour les masques, poids relatifs des
+   pertes masque, carrefours et topologie, perte de squelette de type clDice.
+4. **Composants de SAM-Road++** (`models/topology.py`, clés `model`). Les réglages du papier sont
+   donnés à 1 m/px et convertis en mètres. Mesurer l'apport de chaque composant sur les données
+   IGN : `NODE_RESAMPLING` et `RESAMPLE_RADIUS`, `EXTENDED_LINE`, `EXTEND_LENGTH`, `LINE_WIDTH`,
+   `EXTEND_SAMPLES`, `LINE_SAMPLES`.
+5. **Encodeur** : `FREEZE_ENCODER`, dégel progressif, puis adaptateurs (LoRA), seulement après
+   les axes 1 à 4.
+
+### Pistes exclues
+
+- **Les chemins de `frozen.txt`.** `check_frozen.sh` refuse tout essai qui les modifie.
+- **Les clés de protocole dans la config d'un essai.** `configs/train.yaml` peut écraser des clés
+  de `configs/data.yaml`, et aucun contrôle ne l'empêche : `check_frozen.sh` ne voit que les
+  fichiers. Un essai ne change jamais :
+  - `gsd` et `patch_size` : le score porterait sur d'autres patches ;
+  - `data.train_folds` : entraîner sur le fold 0, c'est apprendre la validation ;
+  - `data.labels`, `upstream` et `neighbor_radius_m` : les cibles et le voisinage des paires
+    font partie du protocole ;
+  - la section `infer` (seuils, NMS) : la régler, c'est l'ajuster sur le fold qui donne le score.
+- **Les réglages qui changent le calcul par pas** : `data.batch_size`,
+  `trainer.accumulate_grad_batches`, `trainer.precision`. Les essais se comparent au même nombre
+  de pas et au même coût.
+- **`steps` et `seed`** : ceux de la vague, identiques pour tous les essais.
+- **Le code du dépôt des auteurs de SAM-Road++**, qui n'a pas de licence : seul le papier sert de
+  source.
+- **Toute nouvelle dépendance ou nouveau poids pré-entraînés** : `uv.lock` est figé, et les
+  jobs n'ont que l'env conda et le store. Autres backbones (SAM2, DINOv3) : plus tard, après accord
+  du mainteneur et vérification de leur licence.
+- **Les folds `test` et `ext_test`**, réservés au bilan final.
+
+### À retester
+
+Rien pour l'instant. Les scores du pilote de Carhaix ne sont plus comparables : les labels ont
+changé le 2026-12-17.
+
+## Vague
+
+| Clé | Valeur |
+| --- | --- |
+| Branche de recherche | `research` |
+| Essais par vague (K, témoin compris) | 3 : deux hypothèses et le témoin, en une seule passe |
+| Budget : `steps` de chaque config | `<phase 1>` |
+| Graine commune : `seed` de chaque config | 42 |
+| Graph F1 de référence du témoin | `<phase 1>` |
+| Seuil de bruit (graph F1) | `<phase 1 : écart-type entre graines du témoin>` |
+| Matériel | 1 nœud × 3 A40 par essai |
+
+## Plafonds
+
+| Clé | Valeur |
+| --- | --- |
+| Jobs simultanés | 3 |
+| Heures GPU par nuit | `<à fixer avec les administrateurs>` |
+| Vagues par session | 1, relue par le mainteneur avant la suivante (phase 4, étape 1) |
