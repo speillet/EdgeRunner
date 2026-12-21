@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -111,6 +113,29 @@ def test_the_requeues_of_a_job_are_capped(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setenv("SLURM_RESTART_COUNT", str(train.MAX_REQUEUES))
     plugin = train.requeue_plugin()
     assert plugin is not None and not plugin.auto_requeue
+
+
+SHIELD = """
+import signal
+from multiprocessing import forkserver
+from edgerunner.train import shield_from_requeue_signal
+shield_from_requeue_signal({requeue})
+status = open(f"/proc/{{forkserver._forkserver._forkserver_pid}}/status").read().splitlines()
+ignored = int(next(line for line in status if line.startswith("SigIgn:")).split()[1], 16)
+print(bool(ignored & 1 << signal.SIGUSR1 - 1), signal.getsignal(signal.SIGUSR1) == signal.SIG_IGN)
+"""
+
+
+@pytest.mark.skipif(not Path("/proc/self/status").is_file(), reason="reads /proc")
+@pytest.mark.parametrize("requeue", [True, False])
+def test_the_data_workers_ignore_the_requeue_signal(requeue: bool) -> None:
+    """Slurm signals every process of the step. The forkserver, parent of the DataLoader workers,
+    ignores SIGUSR1; this process keeps it for Lightning unless the requeues are used up. A fresh
+    interpreter: another test may already have started the forkserver."""
+    code = SHIELD.format(requeue=requeue)
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split() == ["True", str(not requeue)]
 
 
 def test_the_trial_job_is_requeued_before_its_time_limit() -> None:
