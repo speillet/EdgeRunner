@@ -21,7 +21,9 @@
       "Bash(git commit *)",
       "Bash(git merge --ff-only *)",
       "Edit(/.worktrees/**)",
-      "Edit(/wiki/**)"
+      "Edit(/wiki/**)",
+      "Bash(python .claude/skills/wiki-okf/scripts/check_wiki.py *)",
+      "Edit(/.waves/**)"
     ],
     "deny": [
       "Edit(/.claude/settings.json)",
