@@ -92,6 +92,7 @@ def test_debug_job_runs_the_submitted_code_on_folds_0_and_1(
     }
     env.update(
         PATH=f"{tmp_path / 'bin'}:{env['PATH']}",
+        BDTOPO_REGIONS="toy",
         SLURM_SUBMIT_DIR=str(code),
         SLURM_JOB_ID=job,
         SLURM_JOB_NAME="debug",
