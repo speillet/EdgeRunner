@@ -16,6 +16,14 @@ cd "$SLURM_SUBMIT_DIR"
 # workers may then share a single CPU
 export SRUN_CPUS_PER_TASK=${SRUN_CPUS_PER_TASK:-${SLURM_CPUS_PER_TASK:-1}}
 if [ -f .env ]; then set -a; source .env; set +a; fi
+# git on the nodes reads the copy on the store for the provenance of the runs (train.provenance):
+# its files belong to svc_slurm (git refuses a repository it does not own: commit "unknown") and
+# CIFS shows them all as 755 (every file a mode change: commit always "-dirty"). Through the
+# environment: no global config written, and only the jobs see these settings.
+export GIT_CONFIG_COUNT=3 \
+  GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$PWD" \
+  GIT_CONFIG_KEY_1=safe.directory GIT_CONFIG_VALUE_1="$PWD/third_party/sam_road" \
+  GIT_CONFIG_KEY_2=core.fileMode GIT_CONFIG_VALUE_2=false
 DS=${DS:-/mnt/stores/store-DAI/pocs/datasets/road_graph_extractor}
 CONDA_ENV=${CONDA_ENV:-/mnt/stores/store-DAI/tmp/speillet/envs/edgerunner}
 NVME=${NVME:-/var/nvme/$USER/edgerunner}

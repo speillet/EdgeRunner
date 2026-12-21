@@ -269,3 +269,34 @@ def test_job_overrides_compose_with_the_data_config() -> None:
     with initialize_config_dir(str(repo / "configs"), version_base="1.3"):
         cfg = compose("data", overrides=[*args, "seed=7"])
     assert cfg.data_root == "/nvme" and cfg.seed == 7
+
+
+def test_jobs_read_the_commit_of_a_copy_with_cifs_modes(tmp_path: Path) -> None:
+    """On the store every file shows as 755: the git settings of sbatch/common.sh keep the copy
+    clean, so a run records its commit without "-dirty" (safe.directory needs another owner)."""
+    repo = Path(__file__).resolve().parents[1]
+    copy = tmp_path / "copy"
+    copy.mkdir()
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-C", str(copy)]
+    subprocess.run([*git, "init", "-q"], check=True)
+    (copy / "a.py").write_text("x = 1\n")
+    subprocess.run([*git, "add", "a.py"], check=True)
+    subprocess.run([*git, "commit", "-qm", "a"], check=True)
+    (copy / "a.py").chmod(0o755)
+    block = subprocess.run(
+        ["sed", "-n", "/^# git on the nodes/,/GIT_CONFIG_VALUE_2=false/p", "sbatch/common.sh"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert "GIT_CONFIG_COUNT=3" in block
+    status = subprocess.run(
+        ["bash", "-c", f"{block}\ngit status --porcelain --untracked-files=no"],
+        cwd=copy,
+        env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert status.stdout == ""
