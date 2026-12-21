@@ -31,9 +31,9 @@ Avant la première soumission d'une session, depuis le checkout de référence d
    python sbatch/trial_snapshot.py prepare <base> <commit> .worktrees/ar-<NNN>-<k>/configs/train.yaml $DS/trials/<NNN>-<k>
    ```
 
-   `<base>` est le commit de référence de la vague, `.worktrees/ar-<NNN>-<k>` le worktree propre
-   de l'essai. Pour le témoin, `<commit>` est `<base>` et la config `configs/train.yaml`, celle
-   de la base.
+   `<base>` est le commit de référence de la vague, `<commit>` celui de l'essai
+   (`git rev-parse ar/<NNN>-<k>`) et `.worktrees/ar-<NNN>-<k>` son worktree propre. Pour le
+   témoin, `<commit>` est `<base>` et la config `configs/train.yaml`, celle de la base.
 2. Soumission :
 
    ```bash
@@ -56,10 +56,13 @@ Avant la première soumission d'une session, depuis le checkout de référence d
 
 ```bash
 python sbatch/trial_results.py pending
-sbatch/wait_wave.sh <id> <id> ... > $DS/trials/<NNN>.tsv
-python sbatch/trial_results.py collect $DS/trials/<NNN>.tsv $DS/runs
+sbatch/wait_wave.sh <id> <id> ... > .worktrees/wave-<NNN>.tsv
+python sbatch/trial_results.py collect .worktrees/wave-<NNN>.tsv $DS/runs
 ```
 
+- Le TSV de la vague va dans `.worktrees/`, que couvre une règle d'autorisation. Une
+  redirection compte comme une écriture de fichier : vers le store, hors du projet, une session
+  `dontAsk` la refuserait.
 - Attendre avec `wait_wave.sh` seul, jamais de `squeue` en boucle.
 - Code 124 : la vague tourne encore au bout de `WAIT_WAVE_TIMEOUT_SECONDS` (une vague dure
   environ une heure), et le TSV est vide : ne pas collecter. En interactif, relancer

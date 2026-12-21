@@ -368,6 +368,9 @@ l'env conda activé. Les worktrees des essais vont dans `.worktrees/`, ignoré p
   AUTORESEARCH_UNTIL=07:00 bash sbatch/autoresearch_loop.sh   # arrêt : touch logs/autoresearch.stop
   ```
 
+  - Avant le premier lancement, ouvrir une fois `claude` en interactif dans ce checkout et
+    accepter la confiance dans le dossier. Sans elle, `claude -p` ignore les règles `allow` du
+    projet, et le script refuse de démarrer.
   - Chaque appel lance une vague ou reprend celle en cours : l'état vit dans git, dans
     `results.tsv` et dans Slurm. Un appel peut donc se terminer pendant que ses jobs tournent.
   - Après `AUTORESEARCH_UNTIL`, le script ne lance plus de vague. Il relève la vague en cours,

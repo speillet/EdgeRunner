@@ -13,8 +13,12 @@
 #   ends with code 124 while the wave runs, and the call stops without collecting).
 # Log: logs/autoresearch_<date>.log, with per call its result, cost and denied commands. In
 # dontAsk mode a tool call that no allow rule covers is denied, not asked: a denied command in the
-# log is a missing rule. The trials' worktrees live in .worktrees/ so that project rules reach them.
-# bypassPermissions is refused: it would run every command, not only those of the allow list.
+# log is a missing rule. The trials' worktrees and the waves' TSV live in .worktrees/, so that a
+# project rule reaches them. bypassPermissions is refused: it would run every command, not only
+# those of the allow list.
+# The folder must be trusted first: claude -p ignores the project's allow rules until the trust
+# dialog of an interactive `claude` session was accepted here (projects.<path>.hasTrustDialogAccepted
+# in ~/.claude.json, or in $CLAUDE_CONFIG_DIR). AUTORESEARCH_SKIP_TRUST_CHECK=1 skips the check.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -24,7 +28,7 @@ budget=${AUTORESEARCH_BUDGET_USD:-5}
 mode=${AUTORESEARCH_PERMISSION_MODE:-dontAsk}
 export WAIT_WAVE_TIMEOUT_SECONDS=${WAIT_WAVE_TIMEOUT_SECONDS:-540}
 stop=logs/autoresearch.stop
-mkdir -p logs
+mkdir -p logs .worktrees  # .worktrees/: the trials' worktrees and wave-<NNN>.tsv (skills)
 log=logs/autoresearch_$(date +%Y%m%d_%H%M).log
 result=$(mktemp)
 trap 'rm -f "$result"' EXIT
@@ -35,6 +39,21 @@ command -v claude >/dev/null || die "claude not found in PATH"
 python -c 'import sys; sys.exit(sys.version_info < (3, 12))' 2>/dev/null ||
   die "python is not the 3.12 of the conda env: conda activate \$CONDA_ENV"
 [ "$mode" != bypassPermissions ] || die "bypassPermissions runs any command, not only the allowed ones: refused"
+if [ -z "${AUTORESEARCH_SKIP_TRUST_CHECK:-}" ]; then
+  python - "$PWD" <<'EOF' ||
+import json, os, sys
+config = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~"), ".claude.json")
+try:
+    with open(config) as f:
+        projects = json.load(f).get("projects", {})
+except (OSError, ValueError, AttributeError):
+    sys.exit(1)
+here = {sys.argv[1], os.path.realpath(sys.argv[1])}
+sys.exit(not any(projects.get(path, {}).get("hasTrustDialogAccepted") for path in here))
+EOF
+    die "$PWD is not trusted by Claude Code, so claude -p would ignore its allow rules: run" \
+      "\`claude\` here once and accept the trust dialog (AUTORESEARCH_SKIP_TRUST_CHECK=1 skips this check)"
+fi
 deadline=
 if [ -n "${AUTORESEARCH_UNTIL:-}" ]; then
   deadline=$(date -d "$AUTORESEARCH_UNTIL" +%s) || die "AUTORESEARCH_UNTIL: not a time"

@@ -219,8 +219,10 @@ Prérequis SAM-Road++, repris de l'audit (§9) :
    Les skills écrivent les commandes sous ces formes, Claude Code étant lancé avec l'env conda
    activé. `sbatch` n'a pas besoin de règle : `submit.sh` l'appelle lui-même. En mode `dontAsk`,
    celui de `sbatch/autoresearch_loop.sh`, une commande sans règle est refusée sans question, et
-   le journal de la boucle la nomme. Un premier appel de la boucle sur le nœud de connexion dira
-   s'il manque une règle, par exemple pour la redirection de `wait_wave.sh` vers le store.
+   le journal de la boucle la nomme. Les règles du projet ne s'appliquent à `claude -p` qu'une
+   fois la confiance accordée au dossier dans une session interactive : le script le vérifie au
+   démarrage. Le TSV de chaque vague est écrit dans `.worktrees/`, car une redirection vers le
+   store serait refusée en mode `dontAsk`.
 
    Les règles `deny` sont relatives à la racine du dépôt et ne couvrent pas les copies des
    fichiers figés dans `.worktrees/`. `check_frozen.sh` les garde, avant toute archive et toute

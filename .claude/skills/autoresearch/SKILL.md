@@ -40,7 +40,8 @@ graph F1 de référence et le seuil de bruit (phase 1 de la ROADMAP), s'arrêter
    git -C .worktrees/ar-<NNN>-<k> commit -m "<hypothèse en une phrase>"
    ```
 
-   Si `sbatch/check_frozen.sh <commit> <base>` échoue, abandonner l'hypothèse et le noter.
+   `<commit>` est alors `git rev-parse ar/<NNN>-<k>`. Si `sbatch/check_frozen.sh <commit> <base>`
+   échoue, abandonner l'hypothèse et le noter.
 4. Soumettre chaque essai, témoin compris, et l'enregistrer aussitôt (skill slurm-trial), sans
    dépasser le plafond de jobs simultanés de `program.md`.
 5. Attendre la vague, puis lancer `trial_results.py collect` (skill slurm-trial, « Attendre et

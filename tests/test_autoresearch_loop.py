@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -45,6 +46,11 @@ def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     for tool in bin_dir.iterdir():
         tool.chmod(0o755)
     (tmp_path / "calls").mkdir()
+    config = tmp_path / "claude-config"  # the trust dialog was accepted once in the checkout
+    config.mkdir()
+    trusted = {"projects": {str(repo): {"hasTrustDialogAccepted": True}}}
+    (config / ".claude.json").write_text(json.dumps(trusted))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config))
     monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
     monkeypatch.setenv("CALLS", str(tmp_path / "calls"))
     monkeypatch.setenv("AUTORESEARCH_INTERVAL", "0")
@@ -52,6 +58,7 @@ def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "AUTORESEARCH_UNTIL",
         "AUTORESEARCH_MAX_CALLS",
         "AUTORESEARCH_PERMISSION_MODE",
+        "AUTORESEARCH_SKIP_TRUST_CHECK",
         "WAIT_WAVE_TIMEOUT_SECONDS",
         "CLAUDE_DOES",
     ):
@@ -137,3 +144,21 @@ def test_refuses_to_start_without_program_or_with_bypass(checkout: Path) -> None
     missing = loop(checkout)
     assert missing.returncode == 1 and "program.md missing" in missing.stderr
     assert calls(checkout) == []
+
+
+def test_refuses_an_untrusted_folder(checkout: Path, tmp_path: Path) -> None:
+    """claude -p ignores the project's allow rules until the folder is trusted: no call then."""
+    config = tmp_path / "claude-config" / ".claude.json"
+    config.write_text(json.dumps({"projects": {str(checkout): {"hasTrustDialogAccepted": False}}}))
+    refused = loop(checkout)
+    assert refused.returncode == 1 and "not trusted by Claude Code" in refused.stderr
+    config.unlink()  # no configuration at all: not trusted either
+    assert loop(checkout).returncode == 1 and calls(checkout) == []
+    skipped = loop(checkout, AUTORESEARCH_SKIP_TRUST_CHECK="1", CLAUDE_DOES="stop")
+    assert skipped.returncode == 0 and len(calls(checkout)) == 1
+
+
+def test_the_waves_folder_exists_before_the_first_call(checkout: Path) -> None:
+    """The skill writes .worktrees/wave-<NNN>.tsv, inside the project, where a rule allows it."""
+    assert loop(checkout, CLAUDE_DOES="stop").returncode == 0
+    assert (checkout / ".worktrees").is_dir()
