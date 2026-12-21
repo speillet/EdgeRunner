@@ -84,7 +84,7 @@ job est `logs/trial_<id>.out` dans le checkout de référence.
 | --- | --- | --- |
 | `FAILED` | erreur de l'essai ou de l'infrastructure | lire le journal : une erreur du code de l'essai est un résultat ; une erreur d'infrastructure se corrige, puis l'archive se resoumet |
 | `OUT_OF_MEMORY` | la variante dépasse la mémoire | résultat de l'essai, à noter dans le wiki s'il apprend quelque chose |
-| `TIMEOUT` | budget plus long que la limite | resoumettre avec `SBATCH_TIMELIMIT` si le nombre de pas le justifie |
+| `TIMEOUT` | le job a épuisé ses 3 remises en file, ou le score final a dépassé la limite (un job trop long se remet seul en file et reprend de son checkpoint) | lire le journal ; resoumettre avec `SBATCH_TIMELIMIT` si le nombre de pas le justifie |
 | `CANCELLED`, `PREEMPTED`, `NODE_FAIL` | le cluster | resoumettre la même archive : nouveau job, nouvel enregistrement |
 
 Annuler un job : `scancel <id>`, puis le relever comme les autres (état `CANCELLED`).

@@ -75,22 +75,36 @@ def _reachable(timeout: float = 5.0) -> bool:
     return True
 
 
-def start(config: Mapping[str, Any], out: Path, tags: Iterable[str] = ()) -> Any | None:
-    """The ClearML task of a training run, or None when ClearML is off or fails."""
+def start(
+    config: Mapping[str, Any], out: Path, tags: Iterable[str] = (), resume: bool = False
+) -> Any | None:
+    """The ClearML task of a training run, or None when ClearML is off or fails. A resumed run
+    (edgerunner.train --resume) continues the task of <run>/clearml.json."""
     if not wanted() or not _reachable():
         return None
     project = os.environ.get("CLEARML_PROJECT", PROJECT)
     name = os.environ.get("CLEARML_TASK_NAME", out.name)
+    previous = None
+    if resume and (out / RECORD).is_file():
+        try:
+            previous = json.loads((out / RECORD).read_text())
+        except (OSError, ValueError) as error:
+            log.warning("ClearML: %s unreadable (%s), new task", out / RECORD, error)
     try:
         from clearml import Task
 
+        if previous is None:
+            again: dict[str, Any] = {"reuse_last_task_id": False}
+        else:  # the same task, its curves continued
+            project, name = previous["project"], previous["name"]
+            again = {"continue_last_task": previous["task_id"]}
         task = Task.init(
             project_name=project,
             task_name=name,
             tags=[tag for tag in tags if tag] or None,
-            reuse_last_task_id=False,
             auto_connect_arg_parser=False,
             auto_connect_frameworks={"tensorboard": True, "pytorch": False},  # no checkpoints
+            **again,
         )
         task.connect(dict(config), name="config")
         out.mkdir(parents=True, exist_ok=True)

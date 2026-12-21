@@ -1,6 +1,7 @@
 """Train SAM-Road++ for a fixed number of steps: configs/train.yaml over configs/data.yaml.
 
-    uv run python -m edgerunner.train [--config FILE] [--out DIR] [key=value ...]
+    uv run python -m edgerunner.train [--config FILE] [--out DIR] [--resume] [--ckpt-minutes M]
+        [key=value ...]
 
 `--config` defaults to configs/train.yaml; a trial passes its own copy. configs/data.yaml
 (frozen) brings the data protocol, and the training config may override its training keys. The
@@ -8,6 +9,13 @@ validation patches keep the seed of data.yaml, as in edgerunner.evaluate. The ru
 config.yaml (resolved), tb/ (TensorBoard), last.ckpt (the weights after exactly `steps`
 optimizer steps, which edgerunner.validate scores) and train.json, plus clearml.json when a
 ClearML task mirrors the TensorBoard logs (edgerunner.tracking: CLEARML_* variables).
+
+A long run survives an interruption. Every `--ckpt-minutes` (30) it overwrites ckpt/last.ckpt, for
+a job killed without warning. Under Slurm, the job's SIGUSR1 (sbatch --signal, sent before the time
+limit) makes Lightning save hpc_ckpt_<n>.ckpt and requeue the job, at most MAX_REQUEUES times.
+With `--resume`, a run continues from the newest of these checkpoints in `--out`; they are deleted
+once last.ckpt is written. A resumed run reaches the same steps but draws other patches after the
+restart: it is not bit-identical to an uninterrupted one.
 """
 
 from __future__ import annotations
@@ -16,16 +24,23 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import time
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
 import lightning.pytorch as pl
 import torch
-from lightning.pytorch.callbacks import Callback, EMAWeightAveraging, LearningRateMonitor
+from lightning.fabric.plugins.environments.slurm import SLURMEnvironment
+from lightning.pytorch.callbacks import (
+    Callback,
+    EMAWeightAveraging,
+    LearningRateMonitor,
+    ModelCheckpoint,
+)
 from lightning.pytorch.loggers import TensorBoardLogger
 from omegaconf import DictConfig, OmegaConf
 
@@ -37,6 +52,8 @@ REPO = Path(__file__).resolve().parents[2]
 DATA_CONFIG = REPO / "configs" / "data.yaml"
 TRAIN_CONFIG = REPO / "configs" / "train.yaml"
 SET_BY_STEPS = ("max_steps", "max_epochs", "val_check_interval", "check_val_every_n_epoch")
+CKPT_MINUTES = 30.0  # periodic ckpt/last.ckpt, for a job killed without warning
+MAX_REQUEUES = 3  # Slurm requeues of one job before it is left to time out
 
 
 def plain(node: Any) -> dict[str, Any]:
@@ -100,6 +117,35 @@ def ema_callback(optim: Any, accelerator: str = "auto") -> EMAWeightAveraging | 
     return EMAWeightAveraging(device="cuda" if gpu else None, decay=float(decay))
 
 
+def resume_path(out: Path) -> Path | None:
+    """Newest checkpoint an interrupted run left in `out`: hpc_ckpt_<n>.ckpt (Lightning, before a
+    Slurm requeue) or ckpt/last.ckpt (periodic). None for a fresh run."""
+    found = [p for p in [*out.glob("hpc_ckpt_*.ckpt"), out / "ckpt" / "last.ckpt"] if p.is_file()]
+    return max(found, key=lambda p: p.stat().st_mtime) if found else None
+
+
+def periodic_checkpoint(out: Path, minutes: float) -> ModelCheckpoint | None:
+    """ckpt/last.ckpt every `minutes` of training, overwritten; None when `minutes` <= 0."""
+    if minutes <= 0:
+        return None
+    return ModelCheckpoint(
+        dirpath=out / "ckpt",
+        save_top_k=0,
+        save_last=True,
+        train_time_interval=timedelta(minutes=minutes),
+        enable_version_counter=False,
+    )
+
+
+def requeue_plugin() -> SLURMEnvironment | None:
+    """Under Slurm, the auto-requeue of Lightning, off once the job was requeued MAX_REQUEUES
+    times (SLURM_RESTART_COUNT): a run too slow for its time limit must not loop."""
+    if not SLURMEnvironment.detect():
+        return None
+    restarts = int(os.environ.get("SLURM_RESTART_COUNT") or 0)
+    return SLURMEnvironment(auto_requeue=restarts < MAX_REQUEUES)
+
+
 def main(argv: list[str] | None = None, callbacks: Sequence[Callback] = ()) -> Path:
     """Train, then return the path of last.ckpt; `callbacks` join those of the run
     (edgerunner.debug times the steps with one)."""
@@ -108,6 +154,15 @@ def main(argv: list[str] | None = None, callbacks: Sequence[Callback] = ()) -> P
     parser = argparse.ArgumentParser(description="Train SAM-Road++ for `steps` steps.")
     parser.add_argument("--config", type=Path, default=TRAIN_CONFIG)
     parser.add_argument("--out", type=Path, help="run directory (default outputs/train/<time>)")
+    parser.add_argument(
+        "--resume", action="store_true", help="continue from the newest checkpoint in --out"
+    )
+    parser.add_argument(
+        "--ckpt-minutes",
+        type=float,
+        default=CKPT_MINUTES,
+        help=f"periodic ckpt/last.ckpt (default {CKPT_MINUTES:g}; 0: none)",
+    )
     parser.add_argument("overrides", nargs="*", help="key=value, e.g. data_root=data/toy")
     args = parser.parse_intermixed_args(argv)
     cfg, eval_seed = load_config(args.config, args.overrides)
@@ -137,11 +192,17 @@ def main(argv: list[str] | None = None, callbacks: Sequence[Callback] = ()) -> P
     ema = ema_callback(cfg.optim, str(cfg.trainer.get("accelerator", "auto")))
     if ema is not None:
         run_callbacks.append(ema)
+    periodic = periodic_checkpoint(out, args.ckpt_minutes)
+    if periodic is not None:
+        run_callbacks.append(periodic)
+    resume = resume_path(out) if args.resume else None
     trainer = pl.Trainer(
         **trainer_kw,
         max_steps=int(cfg.steps),
         max_epochs=-1,
-        enable_checkpointing=False,  # last.ckpt only, written below
+        enable_checkpointing=periodic is not None,  # last.ckpt itself is written below
+        default_root_dir=out,  # where Lightning saves hpc_ckpt_<n>.ckpt before a requeue
+        plugins=requeue_plugin(),
         logger=TensorBoardLogger(out, name="tb", version="", default_hp_metric=False),
         callbacks=run_callbacks,
     )
@@ -154,12 +215,20 @@ def main(argv: list[str] | None = None, callbacks: Sequence[Callback] = ()) -> P
             f"commit:{origin['commit'][:7]}" if origin["commit"] else "",
             f"job:{job}" if job else "",
         ]
-        tracking.start(plain(cfg), out, tags)
+        tracking.start(plain(cfg), out, tags, resume=resume is not None)
     start = time.time()
-    trainer.fit(model, train_dl, val_dl if val_every else None)
+    trainer.fit(model, train_dl, val_dl if val_every else None, ckpt_path=resume)
     trainer.save_checkpoint(out / "last.ckpt")
     if trainer.is_global_zero:
-        summary = {"steps": trainer.global_step, "seconds": round(time.time() - start, 1)}
+        shutil.rmtree(out / "ckpt", ignore_errors=True)  # last.ckpt supersedes them (~1 GB each)
+        for hpc in out.glob("hpc_ckpt_*.ckpt"):
+            hpc.unlink()
+        summary = {
+            "steps": trainer.global_step,
+            "seconds": round(time.time() - start, 1),  # since the last (re)start
+            "resumed_from": None if resume is None else resume.relative_to(out).as_posix(),
+            "slurm_restarts": int(os.environ.get("SLURM_RESTART_COUNT") or 0),
+        }
         (out / "train.json").write_text(json.dumps(summary, indent=2) + "\n")
         print(out / "last.ckpt")
     return out / "last.ckpt"
