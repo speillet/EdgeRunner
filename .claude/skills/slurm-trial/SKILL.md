@@ -56,10 +56,13 @@ Avant la première soumission d'une session, depuis le checkout de référence d
 
 ```bash
 python sbatch/trial_results.py pending
-sbatch/wait_wave.sh <id> <id> ... > $DS/trials/<NNN>.tsv
-python sbatch/trial_results.py collect $DS/trials/<NNN>.tsv $DS/runs
+sbatch/wait_wave.sh <id> <id> ... > .waves/<NNN>.tsv
+python sbatch/trial_results.py collect .waves/<NNN>.tsv $DS/runs
 ```
 
+- Le TSV de la vague va dans `.waves/`, ignoré par git, que `sbatch/autoresearch_loop.sh` crée
+  (à la main : `mkdir -p .waves`). Pas sur le store : en mode `dontAsk`, une redirection hors du
+  checkout est une écriture de fichier, refusée faute de règle `Edit`.
 - Attendre avec `wait_wave.sh` seul, jamais de `squeue` en boucle.
 - Code 124 : la vague tourne encore au bout de `WAIT_WAVE_TIMEOUT_SECONDS` (une vague dure
   environ une heure), et le TSV est vide : ne pas collecter. En interactif, relancer

@@ -352,7 +352,8 @@ laisse le registre prêt pour une nouvelle tentative.
 L'agent est Claude Code lui-même : les skills `autoresearch`, `slurm-trial` et `wiki-okf` sont
 son programme, et `program.md` lui donne la direction de recherche. Il tourne sur le nœud de
 connexion, dans `tmux`, depuis le checkout de référence placé sur la branche de recherche, avec
-l'env conda activé. Les worktrees des essais vont dans `.worktrees/`, ignoré par git.
+l'env conda activé. Les worktrees des essais vont dans `.worktrees/` et les états des vagues dans
+`.waves/`, tous deux ignorés par git.
 
 - **En interactif**, pour relire les premières vagues une à une :
 
@@ -368,6 +369,9 @@ l'env conda activé. Les worktrees des essais vont dans `.worktrees/`, ignoré p
   AUTORESEARCH_UNTIL=07:00 bash sbatch/autoresearch_loop.sh   # arrêt : touch logs/autoresearch.stop
   ```
 
+  - Avant la première nuit, lancer `claude` une fois en interactif dans le checkout et accepter
+    la boîte de dialogue de confiance. `claude -p` n'applique les règles `allow` du projet qu'à
+    un dossier de confiance ; sinon, le script s'arrête dès le premier appel.
   - Chaque appel lance une vague ou reprend celle en cours : l'état vit dans git, dans
     `results.tsv` et dans Slurm. Un appel peut donc se terminer pendant que ses jobs tournent.
   - Après `AUTORESEARCH_UNTIL`, le script ne lance plus de vague. Il relève la vague en cours,
