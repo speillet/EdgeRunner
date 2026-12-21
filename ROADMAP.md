@@ -2,11 +2,13 @@
 
 Dec 15, 2026 · @Stéphane
 
-## État au 2026-12-17
+## État au 2026-12-21
 
-- **Code cible** : SAM-Road++ adapté aux données IGN, dans ce dépôt. **Bloqué** : SAM-Road++ n'a
-  pas de licence déclarée ([audit](docs/audit_phase1.md), §1 et §9). Aucun job GPU de la boucle
-  ne part avant que ce blocage soit levé.
+- **Code cible** : SAM-Road++ adapté aux données IGN, dans ce dépôt. Le code des auteurs n'a pas
+  de licence déclarée ([audit](docs/audit_phase1.md), §1 et §9). `src/edgerunner/models/` réécrit
+  le modèle d'après le papier, sur la base de SAM-Road (MIT), sans reprendre leur code. Le
+  2026-12-21, le mainteneur a jugé cette réécriture suffisante : la licence ne bloque plus les
+  jobs GPU. Aucun code du dépôt des auteurs ne doit entrer dans ce dépôt.
 - **Métrique** : graph F1 à 5 m sur le fold 0 (décidé le 2026-12-15).
 - **Protocole corrigé le 2026-12-17** (PR #25 à #31) :
   - points du graphe tournés comme les images ;
@@ -39,13 +41,17 @@ Dec 15, 2026 · @Stéphane
 - **Entraînement et score SAM-Road++** : `edgerunner.train` et `edgerunner.validate`. Le modèle
   est réécrit d'après le papier sur la base de SAM-Road (MIT), sans le code des auteurs. La chaîne
   config, 2 pas, `last.ckpt`, `metrics.json` est testée sur CPU ; 20 pas en bf16 tournent sur la
-  RTX A2000. Reste à décider si cette réécriture lève le blocage de licence.
-- **Faisable avant la levée du blocage** :
-  - les questions aux administrateurs (phase 0, étapes 1 et 2) ;
-  - les règles d'autorisation de la boucle (étape 8) ;
-  - sur le cluster, la reconstruction de l'env conda par `sbatch/setup_env.sh`, puisque
-    `requirements.txt` a changé, puis `just cluster debug`, qui mesure le temps par pas sur les
-    3 A40.
+  RTX A2000.
+- **Règles d'autorisation de la boucle** (phase 0, étape 8) : dans `.claude/settings.json`
+  depuis le 2026-12-21.
+- **Prochaines étapes, sur le cluster** :
+  - les questions aux administrateurs et l'installation de Claude Code sur le nœud de connexion
+    (phase 0, étapes 1 et 2), puis une première session `claude` interactive dans le checkout
+    de référence, pour accepter la confiance dans le dossier ;
+  - la reconstruction de l'env conda par `sbatch/setup_env.sh`, puisque `requirements.txt` a
+    changé, puis `just cluster debug`, qui mesure le temps par pas sur les 3 A40 ;
+  - les empreintes de `$DS/index`, pour terminer #15 ;
+  - le job normal de l'étape 9, puis la phase 1.
 - Feuilles de route précédentes : [SAM-Road++ Autoresearch HPC](docs/archive/ROADMAP_SAM-Road++.md)
   (audit de la phase 1, backlog de recherche) et [SAM-Road](docs/archive/ROADMAP_SAM-Road.md)
   (journal des runs). Le code d'entraînement SAM-Road est sur la branche `SAM-Road`.
@@ -162,7 +168,8 @@ sur un budget court et écrit un `metrics.json` contenant le graph F1 et le hash
 Prérequis SAM-Road++, repris de l'audit (§9) :
 
 - licence réglée (demande aux auteurs ou avis juridique), ou réécriture d'après le papier
-  acceptée : celle de `src/edgerunner/models/` n'utilise pas leur code ;
+  acceptée : fait, la réécriture de `src/edgerunner/models/`, qui n'utilise pas leur code, est
+  acceptée depuis le 2026-12-21 ;
 - config d'entraînement reconstruite (clés de SAM-Road et réglages du §5.3 du papier) : fait,
   `configs/train.yaml`, réglages convertis en mètres ;
 - `detectron2` et `wandb` neutralisés : fait, `vitdet` n'est pas importé et `wandb` est factice ;
@@ -490,7 +497,7 @@ disparaissent en entraînement complet.
 
 | Risque | Parade |
 | --- | --- |
-| SAM-Road++ inutilisable faute de licence | Rien ne tourne avant la levée du blocage (audit, §9) ; les étapes sans GPU avancent en attendant |
+| Code de SAM-Road++ sans licence | Réécriture d'après le papier, acceptée le 2026-12-21 ; aucun code repris du dépôt des auteurs |
 | Le budget court classe mal les variantes | Calibrage de la phase 1, confirmation hebdomadaire en entraînement complet |
 | Fausse leçon tirée d'un essai bruité | Seuil de bruit, témoin dans chaque vague, champs `x-ar-trials` et `x-ar-confidence` |
 | Job exécuté avec le mauvais code | Extraction du commit dans `$DS/runs/<job_id>/src`, hash vérifié dans `metrics.json` |
@@ -511,7 +518,8 @@ disparaissent en entraînement complet.
   Données : BD ORTHO 0.20 m et labels BD TOPO, avec les folds de road_graph_extractor
   (entraînement 1 à 4, validation 0, `test`, `ext_test`). Modèle : SAM-Road++, sans référence
   IGN à ce jour.
-- [ ] La licence de SAM-Road++ est-elle obtenue ? Point bloquant (audit, §9 point 1).
+- [x] La licence de SAM-Road++ est-elle obtenue ? Non, mais la réécriture d'après le papier, sans
+  le code des auteurs, est acceptée depuis le 2026-12-21 (audit, §9 point 1).
 - [ ] L'usage de Global-Scale est-il autorisé, pour contrôler l'installation sur un score publié ?
 - [ ] Combien de GPU en parallèle et quel plafond d'heures GPU par nuit ? Un job utilise
   aujourd'hui 1 nœud × 3 A40, sur les partitions `jz` et `jz-nvme`, partagées avec d'autres
