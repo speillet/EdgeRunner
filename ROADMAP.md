@@ -44,14 +44,17 @@ Dec 15, 2026 · @Stéphane
   RTX A2000.
 - **Règles d'autorisation de la boucle** (phase 0, étape 8) : dans `.claude/settings.json`
   depuis le 2026-12-21.
+- **Premier job sur le cluster, le 2026-12-21** : le debug 11163 (`just cluster debug`) a copié
+  les régions BD TOPO, entraîné 20 pas en DDP sur 3 A40 et écrit un `metrics.json` complet.
+  Il mesure 0,83 s par pas, avec un pic de mémoire GPU de 34,9 Gio sur 48. Deux correctifs en
+  sont sortis (PR #48) :
+  - seules les régions BD TOPO `bretagne` et `annot_depts` sont copiées. Avant, un export
+    écrasait l'autre, et les labels des runs 7109, 7110, 9227 et 9281 perdaient environ
+    1 100 tronçons par fold ;
+  - le commit d'un run lancé depuis la copie du store est enregistré, au lieu de `unknown`.
 - **Prochaines étapes, sur le cluster** :
-  - les questions aux administrateurs et l'installation de Claude Code sur le nœud de connexion
-    (phase 0, étapes 1 et 2), puis une première session interactive, `bash sbatch/claude.sh`,
-    dans le checkout de référence, pour accepter la confiance dans le dossier ;
-  - la reconstruction de l'env conda par `sbatch/setup_env.sh`, puisque `requirements.txt` a
-    changé, puis `just cluster debug`, qui mesure le temps par pas sur les 3 A40 ;
   - les empreintes de `$DS/index`, pour terminer #15 ;
-  - le job normal de l'étape 9, puis la phase 1.
+  - le job normal de l'étape 9, puis la phase 1 avec `sbatch/calibrate.py`.
 - Feuilles de route précédentes : [SAM-Road++ Autoresearch HPC](docs/archive/ROADMAP_SAM-Road++.md)
   (audit de la phase 1, backlog de recherche) et [SAM-Road](docs/archive/ROADMAP_SAM-Road.md)
   (journal des runs). Le code d'entraînement SAM-Road est sur la branche `SAM-Road`.
@@ -258,14 +261,14 @@ bruit et le nombre de pas d'un essai.
    reproduire un score publié de SAM-Road++ (audit, §6). Puis lancer un entraînement complet de
    référence : folds 1 à 4 en entraînement, graph F1 sur le fold 0.
 2. Choisir un budget court candidat, par exemple 5 à 10 % des pas d'un entraînement complet.
-   - SAM-Road tourne à 0,95 it/s sur 1 nœud × 3 A40, avec un batch de 4 par GPU : environ
-     3 400 pas par heure, plus 17 à 24 min de démarrage par job.
-   - SAM-Road++ ajoute environ 5,5 ms par pas pour le déplacement des nœuds et la ligne
-     prolongée (mesurés sur la RTX A2000), soit moins de 1 % d'un pas. Le rythme attendu est donc
-     le même ; `just cluster debug` le mesurera.
-   - Si l'entraînement complet garde les 20 000 pas de `configs/train.yaml` (environ 6 h), 5 à
-     10 % font 1 000 à 2 000 pas, soit 18 à 35 min d'entraînement. Le démarrage pèserait alors
-     autant que l'entraînement.
+   - SAM-Road++ tourne à 0,83 s par pas en DDP sur 1 nœud × 3 A40, avec un batch de 4 par
+     GPU : environ 4 300 pas par heure, pour un pic de mémoire de 34,9 Gio sur 48 (debug 11163,
+     2026-12-21). Le démarrage d'un job, surtout la copie des données sur le NVMe, s'y ajoute :
+     17 à 24 min mesurées avec SAM-Road.
+   - Avec les 20 000 pas de `configs/train.yaml`, un entraînement complet prend environ 4,6 h et
+     tient dans la limite de 6 h d'un job, démarrage compris.
+   - 5 à 10 % de ce total font 1 000 à 2 000 pas, soit 14 à 28 min d'entraînement. Le démarrage
+     pèse alors autant que l'entraînement.
 3. Mesurer le bruit : lancer la config de référence au budget court avec 3 à 5 graines
    différentes. L'écart-type du graph F1 donne le seuil en dessous duquel un gain ne compte pas.
    Depuis le 2026-12-21, cette config utilise la montée + cosinus : sur le pilote local,
@@ -556,9 +559,9 @@ disparaissent en entraînement complet.
   aujourd'hui 1 nœud × 3 A40, sur les partitions `jz` et `jz-nvme`, partagées avec d'autres
   équipes.
 - [ ] Le nœud de connexion accepte-t-il un processus long avec accès à Internet ?
-- [ ] Durée d'un entraînement complet, pour dimensionner le budget court ? Pour SAM-Road :
-  environ 31 min par époque, et 80 époques en 42 h. Pour SAM-Road++, c'est à mesurer, car le
-  rééchantillonnage passe par une boucle Python.
+- [ ] Durée d'un entraînement complet, pour dimensionner le budget court ? Le rythme est mesuré :
+  0,83 s par pas sur 3 A40 (debug 11163), soit environ 4,6 h pour les 20 000 pas de
+  `configs/train.yaml`. Reste à fixer, en phase 1, le nombre de pas d'un entraînement complet.
 - [x] Existe-t-il un jeu de test séparé du jeu de validation ? Oui : le fold `test` (20 dalles,
   jamais utilisé) et `ext_test` (69 dalles de 14 départements hors Bretagne).
 
