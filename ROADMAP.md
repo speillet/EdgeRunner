@@ -214,13 +214,19 @@ Prérequis SAM-Road++, repris de l'audit (§9) :
      `python sbatch/trial_results.py *`, `python -m compileall *`, `scancel *`,
      `git worktree *`, `git -C .worktrees/* add *`, `git -C .worktrees/* commit *`,
      `git add *`, `git commit *` et `git merge --ff-only *` ;
-   - fichiers : `Edit(/.worktrees/**)` pour les essais et `Edit(/wiki/**)` pour le wiki.
+   - fichiers : `Edit(/.worktrees/**)` pour les essais, `Edit(/.waves/**)` pour les états des
+     vagues (redirection de `wait_wave.sh`) et `Edit(/wiki/**)` pour le wiki.
 
    Les skills écrivent les commandes sous ces formes, Claude Code étant lancé avec l'env conda
    activé. `sbatch` n'a pas besoin de règle : `submit.sh` l'appelle lui-même. En mode `dontAsk`,
    celui de `sbatch/autoresearch_loop.sh`, une commande sans règle est refusée sans question, et
    le journal de la boucle la nomme. Un premier appel de la boucle sur le nœud de connexion dira
-   s'il manque une règle, par exemple pour la redirection de `wait_wave.sh` vers le store.
+   s'il manque une règle.
+
+   `claude -p` n'applique les règles `allow` du projet qu'à un dossier de confiance : lancer
+   `claude` une fois en interactif dans le checkout de référence et accepter la boîte de
+   dialogue. Sinon, le mode `dontAsk` refuse tout, et `autoresearch_loop.sh` s'arrête dès le
+   premier appel. [Permissions de Claude Code](https://code.claude.com/docs/en/permissions)
 
    Les règles `deny` sont relatives à la racine du dépôt et ne couvrent pas les copies des
    fichiers figés dans `.worktrees/`. `check_frozen.sh` les garde, avant toute archive et toute

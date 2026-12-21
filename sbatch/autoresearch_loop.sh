@@ -13,7 +13,10 @@
 #   ends with code 124 while the wave runs, and the call stops without collecting).
 # Log: logs/autoresearch_<date>.log, with per call its result, cost and denied commands. In
 # dontAsk mode a tool call that no allow rule covers is denied, not asked: a denied command in the
-# log is a missing rule. The trials' worktrees live in .worktrees/ so that project rules reach them.
+# log is a missing rule. The trials' worktrees live in .worktrees/ and the wave states in .waves/,
+# so that project rules reach them. claude -p applies the project's allow rules only in a trusted
+# workspace: run claude here once and accept the trust dialog. A call that reports an untrusted
+# workspace stops the loop, since dontAsk would then deny every command.
 # bypassPermissions is refused: it would run every command, not only those of the allow list.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -24,10 +27,10 @@ budget=${AUTORESEARCH_BUDGET_USD:-5}
 mode=${AUTORESEARCH_PERMISSION_MODE:-dontAsk}
 export WAIT_WAVE_TIMEOUT_SECONDS=${WAIT_WAVE_TIMEOUT_SECONDS:-540}
 stop=logs/autoresearch.stop
-mkdir -p logs
+mkdir -p logs .waves
 log=logs/autoresearch_$(date +%Y%m%d_%H%M).log
-result=$(mktemp)
-trap 'rm -f "$result"' EXIT
+result=$(mktemp) err=$(mktemp)
+trap 'rm -f "$result" "$err"' EXIT
 
 die() { echo "autoresearch_loop: $*" >&2; exit 1; }
 [ -f program.md ] || die "program.md missing: write it from .claude/skills/autoresearch/program.template.md"
@@ -64,8 +67,8 @@ while true; do
   printf '\n===== call %d, %s\n%s\n' "$calls" "$(date -Is)" "$prompt" >> "$log"
   status=0
   claude -p "$prompt $unattended" --permission-mode "$mode" --max-budget-usd "$budget" \
-    --output-format json > "$result" 2>> "$log" || status=$?
-  cat "$result" >> "$log"
+    --output-format json > "$result" 2> "$err" || status=$?
+  cat "$err" "$result" >> "$log"
   python - "$result" <<'EOF' | tee -a "$log"
 import json, sys
 try:
@@ -78,6 +81,10 @@ print(f"result: {r.get('subtype')}, {r.get('total_cost_usd') or 0:.2f} USD, {len
 for d in denied:  # a missing allow rule: the call went on without this command
     print(f"  denied {d.get('tool_name')}: {json.dumps(d.get('tool_input'), ensure_ascii=False)[:300]}")
 EOF
+  if grep -qi 'has not been trusted' "$err"; then
+    die "untrusted workspace: claude -p ignores the allow rules of .claude/settings.json." \
+      "Run claude once in $PWD and accept the trust dialog, then restart the loop"
+  fi
   if (( status == 0 )); then
     failures=0
   else

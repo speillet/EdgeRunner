@@ -25,6 +25,9 @@ case "${CLAUDE_DOES:-}" in
     touch logs/autoresearch.stop ;;
   collect) sed -i 's/\tsubmitted\t/\tCOMPLETED\t/' results.tsv ;;
   fail) exit 1 ;;
+  untrusted)
+    echo 'Warning: this workspace has not been trusted, project permission rules ignored' >&2
+    echo '{"type": "result", "subtype": "success", "total_cost_usd": 0.01}' ;;
 esac
 """
 
@@ -94,6 +97,7 @@ def test_one_call_per_wave_until_the_stop_file(checkout: Path) -> None:
     ]
     [log] = (checkout / "logs").glob("autoresearch_*.log")
     assert "stop file found" in log.read_text()
+    assert (checkout / ".waves").is_dir()  # where the skill writes the states of a wave
 
 
 def test_the_log_lists_the_denied_commands(checkout: Path) -> None:
@@ -102,6 +106,15 @@ def test_the_log_lists_the_denied_commands(checkout: Path) -> None:
     assert result.returncode == 0, result.stderr
     assert "result: success, 0.42 USD, 1 denied" in result.stdout
     assert 'denied Bash: {"command": "scancel 4242"}' in result.stdout
+
+
+def test_an_untrusted_workspace_stops_the_loop_at_the_first_call(checkout: Path) -> None:
+    """claude -p ignores the allow rules of an untrusted folder: dontAsk would deny everything."""
+    result = loop(checkout, CLAUDE_DOES="untrusted")
+    assert result.returncode == 1 and len(calls(checkout)) == 1
+    assert "accept the trust dialog" in result.stderr
+    [log] = (checkout / "logs").glob("autoresearch_*.log")
+    assert "has not been trusted" in log.read_text()
 
 
 def test_after_the_deadline_the_loop_only_collects_the_running_wave(checkout: Path) -> None:

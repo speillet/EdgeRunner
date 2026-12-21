@@ -9,6 +9,8 @@ __pycache__/
 /.results.tsv.lock
 # worktrees of the autoresearch trials (skill autoresearch)
 /.worktrees/
+# wave states written by sbatch/wait_wave.sh (skill slurm-trial)
+/.waves/
 /raw/papers/
 /lightning_logs/
 .pytest_cache/
