@@ -281,6 +281,11 @@ bruit et le nombre de pas d'un essai.
 5. Noter ces valeurs dans `program.md` et dans `wiki/index.md`, avec le matériel utilisé
    (1 nœud × 3 A40).
 
+`sbatch/calibrate.py` prépare, soumet et résume les essais des étapes 1 à 3. Il donne une config
+et une archive par variante et par graine, enregistre les jobs dans `results.tsv`, et calcule
+la moyenne et l'écart-type du graph F1 par variante, échecs d'apprentissage comptés à part
+(README, « Calibrer la phase 1 »).
+
 Cette phase coûte du GPU mais conditionne tout le reste : une boucle qui optimise un substitut
 trompeur produit des gains qui disparaissent en entraînement complet.
 

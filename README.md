@@ -79,6 +79,7 @@ EdgeRunner/
 │   ├── trial_snapshot.py              archive d'un commit, de ses sous-modules et de sa config
 │   ├── trial_results.py               reprise des jobs et collecte des scores vérifiés
 │   ├── autoresearch_loop.sh           boucle de nuit : relance claude -p, une vague par appel
+│   ├── calibrate.py                   phase 1 : graines et variantes de la référence, résumé
 │   ├── claude.sh                      Claude Code sur le nœud de connexion : vérifications, env, tmux
 │   ├── common.sh                     commun : env conda, index, copie sur le NVMe, run_ddp (srun + NCCL)
 │   ├── stage_data.sh                 copie NVMe sur un nœud, testable sans SLURM
@@ -347,6 +348,34 @@ l'empreinte de configuration, le nombre de pas et le protocole de validation dan
 `metrics.json` terminé. Les jobs échoués gardent leur état Slurm. La colonne de score vaut
 `NA` pour ces jobs et pour les évaluations dont le graph F1 est indéfini. Une collecte invalide
 laisse le registre prêt pour une nouvelle tentative.
+
+### Calibrer la phase 1
+
+`sbatch/calibrate.py` lance la config de référence sur plusieurs graines, avec ou sans variantes,
+puis résume les scores. Sur le nœud de connexion, dans le checkout de référence propre et avec
+l'env conda activé :
+
+```bash
+python sbatch/calibrate.py plan $DS/trials/calib-001 --steps 2000 --seeds 42 43 44 45 46 \
+  --variant reference \
+  --variant paper-optim optim.weight_decay=0.0 optim.warmup_frac=0.0 optim.min_lr_factor=1.0
+python sbatch/calibrate.py submit $DS/trials/calib-001          # --limit N : N jobs au plus
+sbatch/wait_wave.sh <jobs de plan.tsv> > .waves/calib-001.tsv
+python sbatch/trial_results.py collect .waves/calib-001.tsv $DS/runs
+python sbatch/calibrate.py summary $DS/trials/calib-001 --runs $DS/runs
+```
+
+- `plan` écrit une config par variante et par graine : le `configs/train.yaml` de HEAD, avec
+  `steps`, `seed` et les réglages de la variante. Une clé inconnue est refusée. `plan` prépare
+  ensuite l'archive de chaque essai, avec HEAD comme base et comme essai. Le tout est listé
+  dans `plan.tsv`.
+- `submit` soumet les archives qui ne l'ont pas encore été et enregistre chaque job dans
+  `results.tsv`. Il refuse un checkout modifié, puisque `submit.sh` le copie comme
+  infrastructure. Pour l'entraînement complet de référence, plus long que les 6 h d'un job,
+  préfixer la commande de `SBATCH_TIMELIMIT=HH:MM:SS`.
+- `summary` donne, par variante, la moyenne, l'écart-type et l'étendue du graph F1. Il compte à
+  part les essais dont l'AP route reste sous 0,15 : un tel essai n'a pas appris le masque de
+  route. Le seuil de bruit proposé est l'écart-type de la première variante, la référence.
 
 ### Lancer la boucle autoresearch
 
