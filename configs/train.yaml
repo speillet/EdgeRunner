@@ -25,10 +25,13 @@ model:                     # SAM-Road keys, plus those of SAM-Road++ (arXiv 2411
   EXTEND_SAMPLES: 15       # n, per extension
   LINE_SAMPLES: 20         # m, between the nodes
 
-optim:                     # AdamW on the upstream groups; these defaults give the paper's Adam
-  weight_decay: 0.0        # upstream code: 0.1; never on biases, norms, position embeddings
-  warmup_frac: 0.0         # linear warmup over this share of the steps
-  min_lr_factor: 1.0       # LR at the last step, x each group's LR (1: constant, else cosine)
+# AdamW on the upstream groups, warmup then cosine (the SAM-Road branch's recipe). The paper's
+# constant-LR Adam (weight_decay 0.0, warmup_frac 0.0, min_lr_factor 1.0) left 4 graphs out of
+# 5 empty at 1024 steps on the local pilot: wiki/findings/optimiseur-budget-court.md.
+optim:
+  weight_decay: 0.05       # upstream code: 0.1; never on biases, norms, position embeddings
+  warmup_frac: 0.03        # linear warmup over this share of the steps
+  min_lr_factor: 0.01      # LR at the last step, x each group's LR (1: constant, else cosine)
   ema_decay: null          # e.g. 0.999: EMA of the weights, validated and saved in last.ckpt
 
 infer:                     # road graph scored by edgerunner.validate (paper §4.4, §5.3)

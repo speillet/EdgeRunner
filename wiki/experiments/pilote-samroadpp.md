@@ -3,7 +3,7 @@ type: Experiment
 title: "Pilote SAM-Road++ sur Carhaix : optimiseur et apports de SAM-Road++"
 description: "Seize essais de 1 024 pas sur RTX A2000 : l'optimiseur de l'article laisse quatre graphes vides sur cinq, et les apports de SAM-Road++ ne gagnent rien à ce budget."
 tags: [samroadpp, pilote, carhaix, optimisation, budget]
-generated: {by: anthropic/claude-code, at: "2026-12-21T13:17:23+01:00"}
+generated: {by: anthropic/claude-code, at: "2026-12-21T14:04:19+01:00"}
 sources:
   - id: measurements
     title: "metrics.json des seize essais, avec les réglages de chaque variante"
@@ -23,7 +23,7 @@ Même découpage que le [pilote SAM-Road](pilote-carhaix.md) : quatre secteurs e
 `edgerunner.validate` le score. Quatre variantes croisent l'optimiseur et les deux apports de
 SAM-Road++ : le déplacement des nœuds et la ligne prolongée. [^measurements] [^code]
 
-- **Optimiseur de l'article** : la config actuelle, `configs/train.yaml`. Adam à LR constant
+- **Optimiseur de l'article** : celui de `configs/train.yaml` jusqu'au 2026-12-21. Adam à LR constant
   (1e-3, et 1e-4 pour l'encodeur), sans montée ni weight decay.
 - **Montée + cosinus** : l'optimiseur du pilote SAM-Road. AdamW avec un weight decay de 0,05,
   une montée linéaire sur 3 % des pas, puis un cosinus jusqu'à 1 % du LR.
