@@ -1,0 +1,6 @@
+# sha256 de l'index de référence, au format de sha256sum (frozen.txt). edgerunner.evaluate compare
+# les index d'un essai à ces empreintes et enregistre index_matches_reference dans metrics.json.
+# Relevées le 2026-12-21 sur le cluster : edgerunner.data.index reconstruit cet index à l'identique,
+# octet pour octet, dans les 19 runs de $DS/runs (même hash partout).
+c0401c29e1902e87505860a6670cad1897e15abff983b1acaea694293749ae7a  tiles.parquet
+4f1b4435b07d4d2763fe6d6de9590d2dba406fc6f3bfc9bec109255f1ca4c4b4  windows.parquet
