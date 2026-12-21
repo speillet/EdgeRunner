@@ -8,7 +8,20 @@
       "Bash(git diff *)",
       "Bash(git log *)",
       "Bash(git rev-parse *)",
-      "Bash(git status *)"
+      "Bash(git status *)",
+      "Bash(bash sbatch/submit.sh trial *)",
+      "Bash(python sbatch/trial_snapshot.py *)",
+      "Bash(python sbatch/trial_results.py *)",
+      "Bash(python -m compileall *)",
+      "Bash(scancel *)",
+      "Bash(git worktree *)",
+      "Bash(git -C .worktrees/* add *)",
+      "Bash(git -C .worktrees/* commit *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git merge --ff-only *)",
+      "Edit(/.worktrees/**)",
+      "Edit(/wiki/**)"
     ],
     "deny": [
       "Edit(/.claude/settings.json)",
