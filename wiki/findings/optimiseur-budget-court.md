@@ -3,7 +3,7 @@ type: Finding
 title: "Au budget court, l'optimiseur de l'article laisse la plupart des graphes vides"
 description: "Sur le pilote de Carhaix à 1 024 pas, Adam à LR constant ne produit un graphe que pour une graine sur cinq ; la montée et le cosinus en sauvent trois sur cinq."
 tags: [optimisation, budget, bruit, samroadpp]
-generated: {by: anthropic/claude-code, at: "2026-12-21T13:17:23+01:00"}
+generated: {by: anthropic/claude-code, at: "2026-12-21T14:04:19+01:00"}
 sources:
   - id: measurements
     title: "metrics.json des seize essais du pilote SAM-Road++"
@@ -15,7 +15,7 @@ x-ar-confidence: medium
 # Constat
 
 À 1 024 pas en batch 1, SAM-Road++ avec l'optimiseur de l'article ne produit un graphe que pour
-une graine sur cinq. Il s'agit d'Adam à LR constant, sans montée, la config actuelle. Le graph F1
+une graine sur cinq. Il s'agit d'Adam à LR constant, sans montée, la config d'alors. Le graph F1
 moyen est de 0,072. Avec une montée sur 3 % des pas puis un cosinus (AdamW, weight decay 0,05),
 trois graines sur cinq produisent un graphe, et la moyenne monte à 0,403. [^measurements]
 
@@ -31,8 +31,9 @@ graines sur cinq échouent : à ce budget, la dispersion entre graines domine.
 # Portée
 
 Le constat vaut pour un batch de 1 et 1 024 pas. Sur le cluster, avec un batch de 12, un LR
-constant peut se comporter autrement. La phase 1 doit comparer les deux optimiseurs au budget
-court des A40, sur au moins trois graines, avant de fixer la config de référence. Elle doit
+constant peut se comporter autrement. La base utilise la montée et le cosinus depuis le
+2026-12-21 : la phase 1 doit vérifier ce choix au budget court des A40, contre l'optimiseur de
+l'article, sur au moins trois graines. Elle doit
 aussi compter les essais dont l'AP route reste sous 0,15 : un tel essai mesure un échec
 d'apprentissage, pas l'effet d'une variante.
 

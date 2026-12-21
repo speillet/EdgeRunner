@@ -268,9 +268,10 @@ bruit et le nombre de pas d'un essai.
      autant que l'entraînement.
 3. Mesurer le bruit : lancer la config de référence au budget court avec 3 à 5 graines
    différentes. L'écart-type du graph F1 donne le seuil en dessous duquel un gain ne compte pas.
-   Avant de fixer cette config, comparer l'optimiseur de l'article à la montée + cosinus. Sur
-   le pilote local, le premier laisse la plupart des graphes vides au budget court
-   ([pilote SAM-Road++](#pilote-sam-road-du-2026-12-21)). Compter à part les essais dont
+   Depuis le 2026-12-21, cette config utilise la montée + cosinus : sur le pilote local,
+   l'optimiseur de l'article laissait la plupart des graphes vides au budget court
+   ([pilote SAM-Road++](#pilote-sam-road-du-2026-12-21)). Vérifier ce choix au budget court des
+   A40, contre l'optimiseur de l'article, avant de fixer la référence. Compter à part les essais dont
    l'AP route reste sous 0,15 : un tel essai mesure un échec d'apprentissage, pas l'effet d'une
    variante.
 4. Vérifier le substitut : prendre 3 à 5 variantes dont le classement en entraînement complet
@@ -321,7 +322,7 @@ de SAM-Road++. [Compte rendu dans le wiki](wiki/experiments/pilote-samroadpp.md)
 
 | Variante | Graines | Graph F1 moyen | Graphes vides |
 | --- | ---: | ---: | ---: |
-| SAM-Road++, optimiseur de l'article (`configs/train.yaml`) | 5 | 0,072 | 4 |
+| SAM-Road++, optimiseur de l'article (config d'alors) | 5 | 0,072 | 4 |
 | SAM-Road++, montée + cosinus (recette du pilote SAM-Road) | 5 | 0,403 | 2 |
 | Sans les apports, montée + cosinus | 5 | 0,458 | 0 |
 

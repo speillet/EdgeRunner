@@ -18,10 +18,14 @@ une voisine.
 
 ### Axes, par ordre de priorité
 
-1. **Recette d'optimisation** (`configs/train.yaml`, `optim` et `model`). La base suit le papier :
-   Adam à LR constant, encodeur à un dixième du LR. Pistes :
-   - montée linéaire (`warmup_frac`) puis cosinus (`min_lr_factor`) ;
-   - weight decay (`weight_decay`, 0,05 sur la branche SAM-Road) ;
+1. **Recette d'optimisation** (`configs/train.yaml`, `optim` et `model`). Depuis le 2026-12-21,
+   la base utilise AdamW avec une montée linéaire sur 3 % des pas, puis un cosinus jusqu'à 1 % du
+   LR, un weight decay de 0,05 et l'encodeur à un dixième du LR. Au budget court du pilote
+   local, l'Adam à LR constant du papier laissait quatre graphes vides sur cinq
+   ([constat](wiki/findings/optimiseur-budget-court.md)). Pistes :
+   - longueur de la montée (`warmup_frac`, par exemple 0,05 à 0,10) et plancher du cosinus
+     (`min_lr_factor`) ;
+   - weight decay (`weight_decay`) ;
    - moyenne exponentielle des poids (`ema_decay`, par exemple 0,999) ;
    - `BASE_LR` et `ENCODER_LR_FACTOR`.
 

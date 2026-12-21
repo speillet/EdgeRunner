@@ -1,9 +1,14 @@
 """Planning du LR et groupes de weight decay, sans SAM ni Lightning."""
 
+from pathlib import Path
+
 import pytest
 import torch
+from omegaconf import OmegaConf
 
 from edgerunner.models.schedule import decay_groups, lr_factor, warmup_steps
+
+TRAIN_CONFIG = Path(__file__).resolve().parents[1] / "configs" / "train.yaml"
 
 
 def test_warmup_then_cosine_down_to_the_floor() -> None:
@@ -58,3 +63,15 @@ def test_decay_groups_keep_lrs_and_spare_biases_norms_and_positions() -> None:
     ]
     assert out[0]["params"][0] is lin.weight and set(out[0]) == {"params", "lr", "weight_decay"}
     assert any(p is pos for p in out[1]["params"])
+
+
+def test_train_config_warms_up_then_decays_with_weight_decay() -> None:
+    """configs/train.yaml: AdamW with weight decay, 3 % warmup, cosine down to 1 % of the LR.
+    The paper's constant LR left most graphs empty at a trial's budget on the local pilot."""
+    optim = OmegaConf.load(TRAIN_CONFIG).optim
+    total = 1000
+    warmup = warmup_steps(total, optim.warmup_frac)
+    f = [lr_factor(s, total, warmup, optim.min_lr_factor) for s in range(total)]
+    assert optim.weight_decay == pytest.approx(0.05) and warmup == 30
+    assert f[0] == pytest.approx(1 / 30) and f[warmup - 1] == pytest.approx(1.0)
+    assert f[-1] == pytest.approx(0.01)

@@ -3,7 +3,7 @@ type: Technique
 title: "Optimiseur avec montée et cosinus"
 description: "AdamW avec weight decay, montée linéaire du LR puis cosinus, à la place de l'Adam à LR constant de l'article."
 tags: [optimisation, samroadpp]
-generated: {by: anthropic/claude-code, at: "2026-12-21T13:17:23+01:00"}
+generated: {by: anthropic/claude-code, at: "2026-12-21T14:04:19+01:00"}
 sources:
   - id: measurements
     title: "metrics.json des seize essais du pilote SAM-Road++"
@@ -17,7 +17,8 @@ x-ar-confidence: medium
 `optim.weight_decay=0.05`, `optim.warmup_frac=0.03` et `optim.min_lr_factor=0.01` : AdamW
 sans decay sur les biais, les normes et les embeddings de position, avec une montée linéaire sur
 3 % des pas, puis un cosinus jusqu'à 1 % du LR de chaque groupe. C'était la recette du pilote
-SAM-Road. `configs/train.yaml` suit l'article, avec Adam à LR constant, sans montée ni decay.
+SAM-Road, et celle de `configs/train.yaml` depuis le 2026-12-21. L'article utilise Adam à LR
+constant, sans montée ni decay.
 
 # Essais
 
@@ -34,7 +35,7 @@ graphe (0,458 en moyenne). [Optimiseur et budget court](../findings/optimiseur-b
 
 # À tester ensuite
 
-Comparer les deux optimiseurs au budget court du cluster (batch de 12) avant de fixer la config
-de référence de la phase 1. Essayer aussi une montée plus longue (5 à 10 % des pas).
+Vérifier en phase 1, au budget court du cluster (batch de 12), que la montée et le cosinus
+restent meilleurs que l'optimiseur de l'article. Essayer aussi une montée plus longue (5 à 10 % des pas).
 
 [^measurements]: [Mesures et réglages des seize essais](../references/pilote-samroadpp.json)

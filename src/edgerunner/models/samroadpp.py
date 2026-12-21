@@ -20,7 +20,10 @@ converts metres). Differences with the paper and its code (docs/audit_phase1.md)
 - the classifier reads the masks without gradient, and the pair offset in neighbour radii
   rather than pixels, so that it does not depend on the GSD;
 - graph thresholds stay at 0.5 (`infer`): the paper tunes them on the validation set, here the
-  fold that gives the score.
+  fold that gives the score;
+- configs/train.yaml trains with AdamW, a linear warmup over 3 % of the steps and a cosine down
+  to 1 % (weight decay 0.05), not with the paper's constant-LR Adam (the defaults of `OPTIM`):
+  at a trial's short budget the latter left most graphs empty on the local pilot.
 """
 
 from __future__ import annotations
