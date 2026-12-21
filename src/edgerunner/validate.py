@@ -5,18 +5,25 @@
 
 `--config` is the training config of the checkpoint, whose hash and seed go to metrics.json.
 metrics.json (in `--out`) gets graph F1 at 5 m and the other scores, the commit and the steps
-of the checkpoint. The graph comes from the `infer` settings stored in the checkpoint.
+of the checkpoint. The graph comes from the `infer` settings stored in the checkpoint. The
+scores also go to `--out`/tb as `final/<score>` and, when edgerunner.train opened one, to the
+run's ClearML task (edgerunner.tracking).
 """
 
 from __future__ import annotations
 
 import argparse
+import json
+import logging
 from pathlib import Path
 
 import torch
 
+from . import tracking
 from .evaluate import evaluate
 from .train import load_config
+
+log = logging.getLogger(__name__)
 
 
 def main(argv: list[str] | None = None) -> Path:
@@ -50,6 +57,13 @@ def main(argv: list[str] | None = None) -> Path:
         patch_size=int(hp["cfg"]["PATCH_SIZE"]),
         max_patches=args.max_patches,
     )
+    # the scores also go next to the training curves; results.tsv still reads metrics.json only
+    values = tracking.scores(json.loads(path.read_text()))
+    try:
+        tracking.tensorboard(values, args.out, int(meta["global_step"]))
+    except OSError as error:
+        log.warning("final scores not written to TensorBoard: %s", error)
+    tracking.report(values, args.out)
     print(path)
     return path
 

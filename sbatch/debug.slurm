@@ -22,6 +22,7 @@ unset OUT
 RUN_NAME=debug
 FOLDS=${FOLDS:-0 1}
 source "$SLURM_SUBMIT_DIR/sbatch/common.sh"
+export CLEARML_PROJECT=${CLEARML_PROJECT:-road_extraction/EdgeRunner/SAMRoadPP}/debug
 
 run_ddp -m edgerunner.debug --out "$OUT" "${ARGS[@]}" "sam_ckpt=$SAM_CKPT" \
   'data.train_folds=["1"]' "trainer.devices=$SLURM_NTASKS_PER_NODE" \

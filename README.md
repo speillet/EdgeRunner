@@ -65,6 +65,7 @@ EdgeRunner/
 │   │   └── upstream.py               chargement du model.py de sam_road (sous-module sam)
 │   ├── train.py                      entraînement pendant `steps` pas, last.ckpt
 │   ├── validate.py                   metrics.json d'un checkpoint via evaluate
+│   ├── tracking.py                   scores finaux dans TensorBoard, tâche ClearML facultative
 │   ├── debug.py                      debug seulement : 20 pas, score sur 8 patches, debug.json
 │   ├── evaluate.py                   score et provenance d'un essai sur le fold 0
 │   ├── metrics.py                    scores du graphe (tolérance en mètres), des masques et de la topologie
@@ -129,6 +130,46 @@ pas de licence :
 
 Les réglages du papier, donnés à 1 m/px, sont convertis en mètres. Les écarts au papier sont
 listés en tête du module.
+
+### Journaux : TensorBoard et ClearML
+
+Chaque run écrit ses journaux TensorBoard dans `<run>/tb`, c'est-à-dire `$DS/runs/<job_id>/tb`
+pour un essai : `tensorboard --logdir <run>/tb`. On y trouve :
+
+- les pertes d'entraînement à chaque pas journalisé (`train_*`) et le LR de chaque groupe de
+  paramètres ;
+- à chaque validation, les pertes (`val_*`), l'AP, l'IoU et le F1 de topologie, agrégés sur
+  les GPU ;
+- des images : les patches après augmentation, et les masques réels à côté des prédictions ;
+- les hyperparamètres du modèle, provenance comprise ;
+- après `edgerunner.validate`, les scores de `metrics.json` (graph F1, précision, rappel, AP,
+  IoU) sous `final/<score>`, au pas du checkpoint.
+
+ClearML est facultatif ([`tracking.py`](src/edgerunner/tracking.py)). Il s'active quand
+`CLEARML_API_HOST` est défini, ou avec `CLEARML=1` ; `CLEARML=0` le coupe. Sur le cluster, les
+clés vont dans `.env`, car les jobs ne lisent pas `~/clearml.conf` dans `/home` :
+
+```bash
+CLEARML_API_HOST=https://api.clearml.example:8008
+CLEARML_WEB_HOST=https://app.clearml.example
+CLEARML_FILES_HOST=https://files.clearml.example:8081
+CLEARML_API_ACCESS_KEY=...
+CLEARML_API_SECRET_KEY=...
+```
+
+- **La tâche :** sur le rang 0, `edgerunner.train` ouvre une tâche qui recopie TensorBoard
+  (courbes et images) et la config. Son id va dans `<run>/clearml.json`. `edgerunner.validate`
+  rouvre cette tâche et y ajoute les scores finaux en valeurs uniques.
+- **Projets :** `road_extraction/EdgeRunner/SAMRoadPP`, avec les sous-projets `trials` pour
+  `sbatch/trial.slurm` (tâche `trial_<job>_<commit>`) et `debug` pour `sbatch/debug.slurm`.
+  `CLEARML_PROJECT` et `CLEARML_TASK_NAME` les remplacent.
+- **Proxy :** `sbatch/common.sh` ajoute les hôtes ClearML à `no_proxy`, car le proxy HTTP du
+  cluster refuse ses appels.
+- **Panne :** une erreur de ClearML n'arrête jamais un run. Un serveur injoignable ou des clés
+  refusées laissent un avertissement dans le journal du job, et TensorBoard reste complet.
+
+La boucle autoresearch ne lit que `results.tsv` : TensorBoard et ClearML servent à suivre et à
+comparer les runs, pas à décider.
 
 ## Ce que fait EdgeRunner, ce qui vient de l'amont
 

@@ -124,6 +124,40 @@ def test_jobs_refuse_a_conda_env_built_from_other_pins(tmp_path: Path, stale: bo
     assert ("checkpoints/sam_vit_b_01ec64.pth" in result.stdout) != stale
 
 
+@pytest.mark.parametrize("clearml", ["", "0"])
+def test_jobs_reach_the_clearml_hosts_without_the_proxy(tmp_path: Path, clearml: str) -> None:
+    """common.sh puts the ClearML hosts in no_proxy; an unset files host must not fail it."""
+    repo = Path(__file__).resolve().parents[1]
+    conda_env = tmp_path / "env"
+    conda_env.mkdir()
+    pins = (repo / "sbatch/requirements.txt").read_bytes()
+    (conda_env / "edgerunner-requirements.txt").write_bytes(pins)
+    env = {
+        **{k: v for k, v in os.environ.items() if not k.startswith("CLEARML")},
+        "SLURM_SUBMIT_DIR": str(repo),
+        "SLURM_JOB_ID": "1",
+        "SLURM_JOB_NAME": "test",
+        "SLURM_JOB_NODELIST": "node",
+        "DS": str(tmp_path / "store"),  # no SAM checkpoint: common.sh stops after the proxy
+        "CONDA_ENV": str(conda_env),
+        "CLEARML": clearml,
+        "CLEARML_API_HOST": "https://api.clearml.example:8008",
+        "CLEARML_WEB_HOST": "https://app.clearml.example",
+        "no_proxy": "localhost",
+    }
+    result = subprocess.run(
+        ["bash", "-c", "trap 'echo \"no_proxy=$no_proxy\"' EXIT; source sbatch/common.sh"],
+        cwd=repo,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert "checkpoints/sam_vit_b_01ec64.pth" in result.stdout, result.stderr  # went past it
+    hosts = "api.clearml.example,app.clearml.example,"
+    expected = "localhost" if clearml == "0" else hosts + "localhost"
+    assert f"no_proxy={expected}\n" in result.stdout
+
+
 def test_submit_refuses_to_sync_into_a_foreign_directory(tmp_path: Path) -> None:
     repo = Path(__file__).resolve().parents[1]
     foreign = tmp_path / "store"
