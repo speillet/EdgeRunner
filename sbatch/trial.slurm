@@ -9,6 +9,11 @@
 # checkout. Arguments after the bundle are appended to the training overrides: for checks only,
 # a trial keeps its settings in its config, whose hash goes to metrics.json. --time is a guard:
 # SBATCH_TIMELIMIT=HH:MM:SS at submission for a longer budget. Env variables: sbatch/common.sh.
+# A run longer than --time goes on in the same job: 5 min before the limit, SIGUSR1 makes Lightning
+# save hpc_ckpt_<n>.ckpt in the run folder and requeue the job (same id, at most 3 times), which
+# then resumes from it (edgerunner.train --resume); ckpt/last.ckpt, every 30 min, covers a job
+# killed without warning. Each restart copies the data and starts up again (17-24 min), and the
+# log is appended to. The final scoring is not signalled: leave it ~15 min within the limit.
 #SBATCH --job-name=trial
 #SBATCH --partition=jz,jz-nvme
 #SBATCH --nodes=1
@@ -17,7 +22,10 @@
 #SBATCH --cpus-per-task=12
 #SBATCH --mem=400G
 #SBATCH --time=06:00:00
+#SBATCH --requeue
+#SBATCH --signal=SIGUSR1@300
 #SBATCH --output=logs/%x_%j.out
+#SBATCH --open-mode=append
 
 BUNDLE=${1:?usage: bash sbatch/submit.sh trial <bundle> [key=value...]}
 shift
@@ -37,7 +45,10 @@ export CLEARML_PROJECT=${CLEARML_PROJECT:-road_extraction/EdgeRunner/SAMRoadPP}/
 export CLEARML_TASK_NAME=${CLEARML_TASK_NAME:-trial_${SLURM_JOB_ID}_${COMMIT:0:7}}
 export PYTHONPATH=$TRIAL/src/src  # the code under test, not the copy of the reference
 
-run_ddp -m edgerunner.train --config "$TRIAL/train.yaml" --out "$OUT" "${ARGS[@]}" \
+resume=()  # a bundle made before --resume existed would fail on it
+if grep -q -- '"--resume"' "$TRIAL/src/src/edgerunner/train.py"; then resume=(--resume); fi
+run_ddp -m edgerunner.train --config "$TRIAL/train.yaml" --out "$OUT" ${resume[@]+"${resume[@]}"} \
+  "${ARGS[@]}" \
   "sam_ckpt=$SAM_CKPT" "trainer.devices=$SLURM_NTASKS_PER_NODE" \
   "trainer.num_nodes=$SLURM_JOB_NUM_NODES" trainer.strategy=ddp "$@"
 "$PY" -m edgerunner.validate "$OUT/last.ckpt" --config "$TRIAL/train.yaml" --out "$OUT" \

@@ -110,6 +110,20 @@ def test_project_and_task_name_come_from_the_environment(
     assert clearml.inits[0].kwargs["task_name"] == "trial_4242_abc1234"
 
 
+def test_a_resumed_run_continues_its_task(
+    clearml: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """edgerunner.train --resume after a Slurm requeue: the same task, not a second one."""
+    monkeypatch.setenv("CLEARML", "1")
+    record = {"task_id": "task-0", "project": "p/trials", "name": "trial_4242_abc1234"}
+    (tmp_path / tracking.RECORD).write_text(json.dumps(record))
+    tracking.start({"steps": 2}, tmp_path, resume=True)
+    [task] = clearml.inits
+    assert task.kwargs["continue_last_task"] == "task-0"
+    assert "reuse_last_task_id" not in task.kwargs
+    assert (task.kwargs["project_name"], task.kwargs["task_name"]) == ("p/trials", record["name"])
+
+
 def test_an_unreachable_server_turns_clearml_off(
     clearml: SimpleNamespace,
     monkeypatch: pytest.MonkeyPatch,

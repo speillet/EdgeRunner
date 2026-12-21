@@ -368,9 +368,26 @@ bash sbatch/submit.sh trial "$TRIAL_BUNDLE"     # = just cluster trial "$TRIAL_B
 `sbatch/trial.slurm` déballe l'archive dans `$DS/runs/<job_id>/trial`, puis lance
 `edgerunner.train` sur les 3 A40 du nœud avec le code de l'essai, pendant les `steps` de sa
 config. `edgerunner.validate` écrit ensuite `$DS/runs/<job_id>/metrics.json` avec le commit du
-manifeste. La limite du job est de 6 h ; `SBATCH_TIMELIMIT=HH:MM:SS` à la soumission
-l'allonge. `TRIAL_RUNS` vaut donc `$DS/runs` pour la collecte. Les skills `slurm-trial` et
+manifeste. `TRIAL_RUNS` vaut donc `$DS/runs` pour la collecte. Les skills `slurm-trial` et
 `autoresearch` (`.claude/skills/`) enchaînent ces étapes.
+
+La limite du job est de 6 h ; `SBATCH_TIMELIMIT=HH:MM:SS` à la soumission l'allonge. Un
+entraînement plus long que la limite continue quand même, dans le même job :
+
+- **Avant la limite :** 5 min avant, Slurm envoie `SIGUSR1`. Lightning sauve alors
+  `hpc_ckpt_<n>.ckpt` dans le dossier du run et remet le job en file, sous le même identifiant
+  et au plus 3 fois.
+- **Au redémarrage :** `edgerunner.train --resume` repart de ce checkpoint. Chaque redémarrage
+  recopie les données et redémarre les processus (17 à 24 min), et le journal du job s'allonge
+  au lieu d'être écrasé.
+- **Job tué sans préavis** (nœud perdu, mémoire) : `ckpt/last.ckpt`, réécrit toutes les 30 min,
+  sert de point de reprise.
+- **À la fin :** ces checkpoints intermédiaires (environ 1 Go chacun) sont supprimés une fois
+  `last.ckpt` écrit. `train.json` dit d'où le run est reparti (`resumed_from`, `slurm_restarts`).
+
+Un run repris atteint le même nombre de pas, mais ne tire pas les mêmes patches après la reprise :
+il n'est pas identique au bit près à un run sans interruption. Le score final n'est pas signalé
+avant la limite : garder environ 15 min de marge pour lui.
 
 ### Reprendre et collecter les essais
 
@@ -412,8 +429,9 @@ python sbatch/calibrate.py summary $DS/trials/calib-001 --runs $DS/runs
   dans `plan.tsv`.
 - `submit` soumet les archives qui ne l'ont pas encore été et enregistre chaque job dans
   `results.tsv`. Il refuse un checkout modifié, puisque `submit.sh` le copie comme
-  infrastructure. Pour l'entraînement complet de référence, plus long que les 6 h d'un job,
-  préfixer la commande de `SBATCH_TIMELIMIT=HH:MM:SS`.
+  infrastructure. L'entraînement complet de référence, plus long que les 6 h d'un job, continue
+  par remises en file (« Lancer un essai ») ; `SBATCH_TIMELIMIT=HH:MM:SS` devant la commande
+  évite ces redémarrages, si la partition accepte une limite plus longue.
 - `summary` donne, par variante, la moyenne, l'écart-type et l'étendue du graph F1. Il compte à
   part les essais dont l'AP route reste sous 0,15 : un tel essai n'a pas appris le masque de
   route. Le seuil de bruit proposé est l'écart-type de la première variante, la référence.
