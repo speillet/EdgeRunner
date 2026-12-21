@@ -4,7 +4,8 @@
 # NVME, RUN_NAME (default samroad), OUT (default $DS/runs/<RUN_NAME>_<job>, or $DS/runs/<job> when
 # RUN_NAME is set empty, as for a trial; + /fold<k> for the task k of an array),
 # INDEX_DIR (default $DS/index if present, else rebuilt in $OUT/index by
-# edgerunner.data.index), FOLDS (folds whose COGs are copied).
+# edgerunner.data.index), FOLDS (folds whose COGs are copied), CLEARML_* (keys in .env: ClearML
+# task of each run, mirroring TensorBoard, see src/edgerunner/tracking.py; CLEARML=0 turns it off).
 # Leaves PY (python of the conda env), ARGS (Hydra overrides of configs/data.yaml for the NVMe
 # copy), SAM_CKPT (SAM ViT-B weights on the NVMe) and run_ddp.
 set -euo pipefail
@@ -24,6 +25,14 @@ fi
 FOLDS=${FOLDS:-0 1 2 3 4}
 CKPT=sam_vit_b_01ec64.pth
 echo "[$(date)] $SLURM_JOB_NAME nodes=$SLURM_JOB_NODELIST NVME=$NVME OUT=$OUT"
+if [ "${CLEARML:-}" != 0 ] && [ -n "${CLEARML_API_HOST:-}" ]; then
+  # the cluster's HTTP proxy rejects ClearML calls: reach its hosts directly
+  hosts=$(for v in "$CLEARML_API_HOST" "${CLEARML_WEB_HOST:-}" "${CLEARML_FILES_HOST:-}"; do
+            if [ -n "$v" ]; then echo "$v" | sed -E 's#^[a-z]+://([^:/]+).*#\1#'; fi
+          done | sort -u | paste -sd,)  # an empty host must not fail the loop under set -e
+  export no_proxy="$hosts${no_proxy:+,$no_proxy}" NO_PROXY="$hosts${NO_PROXY:+,$NO_PROXY}"
+  echo "ClearML: $CLEARML_API_HOST (no_proxy: $hosts)"
+fi
 
 PY=$CONDA_ENV/bin/python  # ranks call the env directly: no activation
 # same versions on every node: the env must come from this checkout's sbatch/requirements.txt

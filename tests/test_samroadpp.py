@@ -133,9 +133,16 @@ def test_reloaded_checkpoint_predicts_what_the_evaluation_scores(
     assert np.all((scores >= 0) & (scores <= 1)) and not scores[~batch["valid"][0].numpy()].any()
 
 
-def test_train_then_validate_on_the_synthetic_tiles(stub: Path, toy: Path, tmp_path: Path) -> None:
+def test_train_then_validate_on_the_synthetic_tiles(
+    stub: Path, toy: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """The chain of a trial: a training config, 2 steps, last.ckpt, then metrics.json."""
+    from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
+
     from edgerunner import train, validate
+
+    for name in ("CLEARML", "CLEARML_API_HOST"):  # ClearML off: TensorBoard only
+        monkeypatch.delenv(name, raising=False)
 
     config = OmegaConf.load(train.TRAIN_CONFIG)
     config.steps, config.seed, config.val_every, config.sam_ckpt = 2, 7, 2, str(stub)
@@ -166,3 +173,12 @@ def test_train_then_validate_on_the_synthetic_tiles(stub: Path, toy: Path, tmp_p
     assert metrics["config_sha256"] == hashlib.sha256(trial.read_bytes()).hexdigest()
     assert metrics["folds"] == ["0"] and metrics["patch_size"] == 256 and metrics["patches"] == 2
     assert "graph_f1" in metrics
+
+    # the final scores join the training curves of the run; no ClearML task without its keys
+    events = EventAccumulator(str(run / "tb"))
+    events.Reload()
+    scalars = events.Tags()["scalars"]
+    assert "val_loss" in scalars and "final/road_ap" in scalars  # train_loss: every 20 steps
+    [point] = events.Scalars("final/road_ap")
+    assert (point.step, point.value) == (2, pytest.approx(metrics["road_ap"]))
+    assert not (run / "clearml.json").exists()

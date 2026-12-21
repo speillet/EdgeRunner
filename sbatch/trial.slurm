@@ -32,6 +32,9 @@ fi
 COMMIT=$("$PY" -c 'import json, sys; print(json.load(open(sys.argv[1]))["commit"])' \
   "$TRIAL/manifest.json")
 echo "trial: commit $COMMIT, config $TRIAL/train.yaml"
+# ClearML task of the trial, when configured (src/edgerunner/tracking.py)
+export CLEARML_PROJECT=${CLEARML_PROJECT:-road_extraction/EdgeRunner/SAMRoadPP}/trials
+export CLEARML_TASK_NAME=${CLEARML_TASK_NAME:-trial_${SLURM_JOB_ID}_${COMMIT:0:7}}
 export PYTHONPATH=$TRIAL/src/src  # the code under test, not the copy of the reference
 
 run_ddp -m edgerunner.train --config "$TRIAL/train.yaml" --out "$OUT" "${ARGS[@]}" \

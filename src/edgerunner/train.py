@@ -6,7 +6,8 @@
 (frozen) brings the data protocol, and the training config may override its training keys. The
 validation patches keep the seed of data.yaml, as in edgerunner.evaluate. The run directory gets
 config.yaml (resolved), tb/ (TensorBoard), last.ckpt (the weights after exactly `steps`
-optimizer steps, which edgerunner.validate scores) and train.json.
+optimizer steps, which edgerunner.validate scores) and train.json, plus clearml.json when a
+ClearML task mirrors the TensorBoard logs (edgerunner.tracking: CLEARML_* variables).
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import subprocess
 import time
 from collections.abc import Sequence
@@ -27,6 +29,7 @@ from lightning.pytorch.callbacks import Callback, EMAWeightAveraging, LearningRa
 from lightning.pytorch.loggers import TensorBoardLogger
 from omegaconf import DictConfig, OmegaConf
 
+from . import tracking
 from .data.dataset import IGNSamRoadDataset, make_loaders
 from .smoke import check_val
 
@@ -118,12 +121,13 @@ def main(argv: list[str] | None = None, callbacks: Sequence[Callback] = ()) -> P
     )
     assert isinstance(val_dl.dataset, IGNSamRoadDataset)
     check_val(val_dl.dataset, [str(f) for f in cfg.data.val_folds])
+    origin = provenance(cfg.data_root)
     model = SAMRoadPP(
         model_config(cfg),
         optim=plain(cfg.optim),
         augment=plain(cfg.augment),
         infer=plain(cfg.infer),
-        provenance=provenance(cfg.data_root),
+        provenance=origin,
     )
     trainer_kw = {k: v for k, v in plain(cfg.trainer).items() if k not in SET_BY_STEPS}
     val_every = cfg.get("val_every")
@@ -144,6 +148,13 @@ def main(argv: list[str] | None = None, callbacks: Sequence[Callback] = ()) -> P
     if trainer.is_global_zero:
         out.mkdir(parents=True, exist_ok=True)
         OmegaConf.save(cfg, out / "config.yaml", resolve=True)
+        # ClearML task mirroring TensorBoard, when configured (edgerunner.tracking)
+        job = os.environ.get("SLURM_JOB_ID")
+        tags = [
+            f"commit:{origin['commit'][:7]}" if origin["commit"] else "",
+            f"job:{job}" if job else "",
+        ]
+        tracking.start(plain(cfg), out, tags)
     start = time.time()
     trainer.fit(model, train_dl, val_dl if val_every else None)
     trainer.save_checkpoint(out / "last.ckpt")
