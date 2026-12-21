@@ -41,7 +41,8 @@ une voisine.
 4. **Composants de SAM-Road++** (`models/topology.py`, clés `model`). Les réglages du papier sont
    donnés à 1 m/px et convertis en mètres. Mesurer l'apport de chaque composant sur les données
    IGN : `NODE_RESAMPLING` et `RESAMPLE_RADIUS`, `EXTENDED_LINE`, `EXTEND_LENGTH`, `LINE_WIDTH`,
-   `EXTEND_SAMPLES`, `LINE_SAMPLES`.
+   `EXTEND_SAMPLES`, `LINE_SAMPLES`. Sur le pilote local, ils n'apportent rien à 1 024 pas
+   (confiance `low`, [technique](wiki/techniques/apports-samroadpp.md)).
 5. **Encodeur** : `FREEZE_ENCODER`, dégel progressif, puis adaptateurs (LoRA), seulement après
    les axes 1 à 4.
 
@@ -69,8 +70,28 @@ une voisine.
 
 ### À retester
 
-Rien pour l'instant. Les scores du pilote de Carhaix ne sont plus comparables : les labels ont
-changé le 2026-12-17.
+Les pistes du [pilote SAM-Road++](wiki/experiments/pilote-samroadpp.md), mesurées sur RTX A2000
+en batch de 1 et en patches de 256 px, sont à confirmer au budget court du cluster :
+
+- les deux ajouts de SAM-Road++, activés ou non ensemble : aucun gain sur le pilote ;
+- le déplacement des nœuds activé seulement après la montée du LR. Au début de l'entraînement,
+  le masque prédit est du bruit : y déplacer les nœuds cibles pourrait expliquer les échecs
+  d'apprentissage du pilote.
+
+Les scores des pilotes ne se comparent pas à ceux du cluster (autres patches, autre matériel).
+
+### Échecs d'apprentissage
+
+Un essai dont l'AP route reste sous 0,15 n'a pas appris son masque de route. Lire cette
+valeur, `road_ap`, dans le `metrics.json` que `collect` a vérifié
+(`$DS/runs/<job_id>/metrics.json`) ; le graph F1 se lit toujours dans `results.tsv`. Un tel essai
+mesure un échec d'apprentissage, pas l'effet de sa variante :
+
+- ne pas le fusionner ;
+- le noter dans le wiki comme échec d'apprentissage, sans conclure contre la variante ;
+- un témoin dans ce cas invalide la vague.
+
+Le seuil de 0,15 vient du pilote local : la phase 1 le revoit.
 
 ## Vague
 
