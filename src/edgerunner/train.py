@@ -25,6 +25,7 @@ import hashlib
 import json
 import os
 import shutil
+import signal
 import subprocess
 import time
 from collections.abc import Sequence
@@ -146,6 +147,21 @@ def requeue_plugin() -> SLURMEnvironment | None:
     return SLURMEnvironment(auto_requeue=restarts < MAX_REQUEUES)
 
 
+def shield_from_requeue_signal(requeue: bool) -> None:
+    """Slurm sends SIGUSR1 to every process of the job step. It would kill the DataLoader workers
+    and multiprocessing's resource tracker while Lightning saves the checkpoint of the requeue. They
+    come from the forkserver, and an ignored signal stays ignored across exec: start the forkserver
+    with SIGUSR1 ignored, then give the signal back to Lightning in this process. Once the requeues
+    are used up (`requeue` False), this process ignores it too: the job runs on to its time limit
+    (TIMEOUT) instead of dying 5 min before it."""
+    from multiprocessing import forkserver
+
+    previous = signal.signal(signal.SIGUSR1, signal.SIG_IGN)
+    forkserver.ensure_running()  # make_loaders uses the forkserver context
+    if requeue:
+        signal.signal(signal.SIGUSR1, previous)
+
+
 def main(argv: list[str] | None = None, callbacks: Sequence[Callback] = ()) -> Path:
     """Train, then return the path of last.ckpt; `callbacks` join those of the run
     (edgerunner.debug times the steps with one)."""
@@ -196,13 +212,16 @@ def main(argv: list[str] | None = None, callbacks: Sequence[Callback] = ()) -> P
     if periodic is not None:
         run_callbacks.append(periodic)
     resume = resume_path(out) if args.resume else None
+    requeue = requeue_plugin()
+    if requeue is not None:
+        shield_from_requeue_signal(requeue.auto_requeue)
     trainer = pl.Trainer(
         **trainer_kw,
         max_steps=int(cfg.steps),
         max_epochs=-1,
         enable_checkpointing=periodic is not None,  # last.ckpt itself is written below
         default_root_dir=out,  # where Lightning saves hpc_ckpt_<n>.ckpt before a requeue
-        plugins=requeue_plugin(),
+        plugins=requeue,
         logger=TensorBoardLogger(out, name="tb", version="", default_hp_metric=False),
         callbacks=run_callbacks,
     )
