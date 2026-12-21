@@ -79,6 +79,7 @@ EdgeRunner/
 │   ├── trial_snapshot.py              archive d'un commit, de ses sous-modules et de sa config
 │   ├── trial_results.py               reprise des jobs et collecte des scores vérifiés
 │   ├── autoresearch_loop.sh           boucle de nuit : relance claude -p, une vague par appel
+│   ├── claude.sh                      Claude Code sur le nœud de connexion : vérifications, env, tmux
 │   ├── common.sh                     commun : env conda, index, copie sur le NVMe, run_ddp (srun + NCCL)
 │   ├── stage_data.sh                 copie NVMe sur un nœud, testable sans SLURM
 │   ├── setup_env.sh                  env conda des jobs (une fois, puis après chaque changement de uv.lock)
@@ -355,23 +356,39 @@ connexion, dans `tmux`, depuis le checkout de référence placé sur la branche 
 l'env conda activé. Les worktrees des essais vont dans `.worktrees/` et les états des vagues dans
 `.waves/`, tous deux ignorés par git.
 
-- **En interactif**, pour relire les premières vagues une à une :
+`sbatch/claude.sh` prépare tout cela. Installer d'abord Claude Code sur le nœud de connexion
+([installation](https://code.claude.com/docs/en/setup)), puis, depuis le checkout de référence :
 
-  ```bash
-  export WAIT_WAVE_TIMEOUT_SECONDS=540   # une commande de Claude Code s'arrête au bout de 10 min
-  claude                                 # puis /autoresearch
-  ```
+```bash
+bash sbatch/claude.sh          # interactif, session tmux edgerunner ; relancer pour s'y rattacher
+bash sbatch/claude.sh loop     # boucle de nuit, session tmux edgerunner-loop
+```
+
+Le script s'arrête avec la marche à suivre s'il manque `claude`, l'env conda de
+`sbatch/setup_env.sh` (ou s'il date d'un autre `requirements.txt`), les sous-modules, Slurm ou
+`$DS/cog`. Il prévient si le checkout a des modifications non commitées ou si
+`api.anthropic.com` ne répond pas (proxy). Il met l'env conda en tête du `PATH`, comme
+`conda activate` : `python` est celui des règles `allow`. Il fixe `WAIT_WAVE_TIMEOUT_SECONDS`
+à 540 s, car une commande de Claude Code s'arrête au bout de 10 min. Il transmet à la session tmux
+`DS`, `CONDA_ENV`, les réglages `AUTORESEARCH_*` et les variables de proxy. Détacher la session :
+`Ctrl-b d`.
+
+- **En interactif**, pour relire les premières vagues une à une : `bash sbatch/claude.sh`, puis
+  `/autoresearch`. Le premier lancement sert aussi à se connecter et à accepter la boîte de
+  dialogue de confiance du dossier.
 
 - **En autonome**, la nuit : `sbatch/autoresearch_loop.sh` relance `claude -p` en mode
   `dontAsk`, un appel toutes les 15 min.
 
   ```bash
-  AUTORESEARCH_UNTIL=07:00 bash sbatch/autoresearch_loop.sh   # arrêt : touch logs/autoresearch.stop
+  AUTORESEARCH_UNTIL=07:00 bash sbatch/claude.sh loop   # arrêt : touch logs/autoresearch.stop
   ```
 
-  - Avant la première nuit, lancer `claude` une fois en interactif dans le checkout et accepter
+  - Avant la première nuit, lancer `bash sbatch/claude.sh` une fois en interactif et accepter
     la boîte de dialogue de confiance. `claude -p` n'applique les règles `allow` du projet qu'à
-    un dossier de confiance ; sinon, le script s'arrête dès le premier appel.
+    un dossier de confiance ; sinon, la boucle s'arrête dès le premier appel.
+  - `program.md` doit exister : le script le vérifie avant d'ouvrir la session. À la fin de la
+    boucle, la fenêtre tmux reste ouverte avec son code de sortie, jusqu'à `Entrée`.
   - Chaque appel lance une vague ou reprend celle en cours : l'état vit dans git, dans
     `results.tsv` et dans Slurm. Un appel peut donc se terminer pendant que ses jobs tournent.
   - Après `AUTORESEARCH_UNTIL`, le script ne lance plus de vague. Il relève la vague en cours,

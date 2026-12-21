@@ -46,8 +46,8 @@ Dec 15, 2026 · @Stéphane
   depuis le 2026-12-21.
 - **Prochaines étapes, sur le cluster** :
   - les questions aux administrateurs et l'installation de Claude Code sur le nœud de connexion
-    (phase 0, étapes 1 et 2), puis une première session `claude` interactive dans le checkout
-    de référence, pour accepter la confiance dans le dossier ;
+    (phase 0, étapes 1 et 2), puis une première session interactive, `bash sbatch/claude.sh`,
+    dans le checkout de référence, pour accepter la confiance dans le dossier ;
   - la reconstruction de l'env conda par `sbatch/setup_env.sh`, puisque `requirements.txt` a
     changé, puis `just cluster debug`, qui mesure le temps par pas sur les 3 A40 ;
   - les empreintes de `$DS/index`, pour terminer #15 ;
@@ -182,7 +182,9 @@ Prérequis SAM-Road++, repris de l'audit (§9) :
 
 1. Vérifier avec les administrateurs du cluster : un processus long est-il toléré sur le nœud de
    connexion, et ce nœud a-t-il accès à Internet (Claude Code en a besoin) ?
-2. Installer Claude Code sur le nœud de connexion et le lancer dans `tmux`.
+2. Installer Claude Code sur le nœud de connexion et le lancer dans `tmux` : `bash sbatch/claude.sh`
+   vérifie l'env conda, les sous-modules, Slurm et le store, puis ouvre la session (README,
+   « Lancer la boucle autoresearch »).
 3. Lister les chemins figés dans `frozen.txt` :
    - le calcul du graph F1 (`src/edgerunner/metrics.py`) et le script d'évaluation ;
    - les labels (`src/edgerunner/data/{labels,roads}.py`) et les folds

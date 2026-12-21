@@ -3,7 +3,8 @@
 # (claude -p) from the reference checkout, one call at a time. A call starts a wave or resumes
 # the running one (skill autoresearch, step 0): the state lives in git, results.tsv and Slurm,
 # so a call may end while its jobs still run, and the next call waits for them.
-# On the login node, in tmux, from the reference checkout, with the conda env active:
+# On the login node, in tmux, from the reference checkout, with the conda env active, which
+# `bash sbatch/claude.sh loop` sets up after its checks:
 #   bash sbatch/autoresearch_loop.sh            stop between two calls: touch logs/autoresearch.stop
 # Env: AUTORESEARCH_UNTIL (time for `date -d`, e.g. 07:00: no new wave after it, the loop then
 #   only collects the running wave and ends), AUTORESEARCH_INTERVAL (seconds between calls, 900),
