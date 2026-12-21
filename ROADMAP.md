@@ -268,6 +268,11 @@ bruit et le nombre de pas d'un essai.
      autant que l'entraînement.
 3. Mesurer le bruit : lancer la config de référence au budget court avec 3 à 5 graines
    différentes. L'écart-type du graph F1 donne le seuil en dessous duquel un gain ne compte pas.
+   Avant de fixer cette config, comparer l'optimiseur de l'article à la montée + cosinus. Sur
+   le pilote local, le premier laisse la plupart des graphes vides au budget court
+   ([pilote SAM-Road++](#pilote-sam-road-du-2026-12-21)). Compter à part les essais dont
+   l'AP route reste sous 0,15 : un tel essai mesure un échec d'apprentissage, pas l'effet d'une
+   variante.
 4. Vérifier le substitut : prendre 3 à 5 variantes dont le classement en entraînement complet
    est connu, les lancer au budget court et comparer l'ordre. Si l'ordre diffère, allonger le
    budget. Aucun classement n'existe encore pour SAM-Road++ : il faut d'abord le mesurer en
@@ -307,6 +312,23 @@ restent à mesurer sur la référence SAM-Road++ et les folds officiels.
 Les étapes 3, 6 et 7 de la phase 0 sont vérifiées en local. L'étape 5 produit un `metrics.json`
 avec la provenance et les métriques sur le pilote. Les permissions de soumission et d'annulation
 seront réglées avec `trial.slurm`. Il reste à vérifier l'enchaînement sur SLURM.
+
+### Pilote SAM-Road++ du 2026-12-21
+
+Même jeu, mêmes 16 patches de Carhaix et même matériel. 1 024 pas en batch 1, avec les labels
+corrigés le 2026-12-17. Seize essais sur les graines 42 à 46 croisent l'optimiseur et les apports
+de SAM-Road++. [Compte rendu dans le wiki](wiki/experiments/pilote-samroadpp.md)
+
+| Variante | Graines | Graph F1 moyen | Graphes vides |
+| --- | ---: | ---: | ---: |
+| SAM-Road++, optimiseur de l'article (`configs/train.yaml`) | 5 | 0,072 | 4 |
+| SAM-Road++, montée + cosinus (recette du pilote SAM-Road) | 5 | 0,403 | 2 |
+| Sans les apports, montée + cosinus | 5 | 0,458 | 0 |
+
+Un graphe vide va le plus souvent de pair avec une AP route entre 0,10 et 0,15 : le masque n'a
+pas appris. À ce budget, la dispersion entre graines domine, et les apports de SAM-Road++ ne
+gagnent rien. Le batch de 12 des A40 peut changer ces conclusions : la phase 1 doit les
+vérifier.
 
 ## Phase 2 : créer le wiki au format OKF
 
