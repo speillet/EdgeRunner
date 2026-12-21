@@ -33,8 +33,8 @@ Dec 15, 2026 · @Stéphane
   chiffres de référence SAM-Road++ restent à établir. [Index du wiki](wiki/index.md)
 - **Skills** : `wiki-okf` (règles, gabarits des quatre types de page, `check_wiki.py` testé sur
   le wiki actuel), `slurm-trial` (archive, soumission, attente, collecte, échecs) et
-  `autoresearch` (une vague, worktree par essai, témoin, fusion). La boucle attend `program.md`
-  et les valeurs de la phase 1.
+  `autoresearch` (une vague, worktree par essai, témoin, fusion). `program.md` donne la
+  direction ; la boucle attend ses valeurs de la phase 1.
 - **Job d'essai** : `sbatch/trial.slurm` déballe l'archive dans `$DS/runs/<job_id>/trial`,
   entraîne en DDP et écrit `metrics.json`. Testé sans Slurm, de l'archive jusqu'à la collecte
   par `trial_results.py` ; reste à le lancer sur le cluster (phase 0, étape 9).
@@ -401,7 +401,8 @@ notes, liens, index et journal. `tests/test_wiki.py` le vérifie sur un wiki min
 gabarits remplis et sur `wiki/`. Par rapport au déroulé ci-dessous, `autoresearch` prépare chaque
 essai dans un worktree git, pour que le checkout de référence copié par `submit.sh` reste sur la
 base, et lit les scores dans `results.tsv` après la vérification de `trial_results.py collect`.
-`program.md` reste à écrire, à partir de `.claude/skills/autoresearch/program.template.md`.
+`program.md` donne la direction de recherche et les valeurs de la vague ; celles de la phase 1
+restent à remplir.
 
 Le déroulé d'une vague, tel que l'écrit la skill `autoresearch` :
 
@@ -504,7 +505,7 @@ disparaissent en entraînement complet.
 | Fausse leçon tirée d'un essai bruité | Seuil de bruit, témoin dans chaque vague, champs `x-ar-trials` et `x-ar-confidence` |
 | Job exécuté avec le mauvais code | Extraction du commit dans `$DS/runs/<job_id>/src`, hash vérifié dans `metrics.json` |
 | L'agent modifie l'évaluation ou les labels pour gagner | Écriture refusée dans `settings.json`, `check_frozen.sh` avant soumission et avant fusion |
-| Gain obtenu en changeant les seuils d'inférence | Seuils et tolérance de l'évaluation dans la zone figée |
+| Gain obtenu en changeant les seuils d'inférence ou les clés de protocole | Tolérance de l'évaluation dans la zone figée ; la config d'un essai peut écraser `infer`, `gsd`, `patch_size` ou `data.train_folds` sans que `check_frozen.sh` le voie : `program.md` les exclut |
 | Score recopié ou inventé | `metrics.json` écrit par le seul script d'évaluation |
 | Session interrompue en cours de vague | État `submitted` dans `results.tsv`, étape de reprise de la skill |
 | Dérive du cluster entre deux vagues | Témoin comparé au graph F1 de référence, vague invalidée en cas d'écart |
