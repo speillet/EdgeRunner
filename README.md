@@ -424,8 +424,9 @@ threads.
 ## Limites connues
 
 - sam_road ne détecte pas un pont qui passe exactement sur un nœud.
-- Pas de modèle sur cette branche : SAM-Road++ n'a pas de licence déclarée ni de configuration
-  d'entraînement publiée (voir l'audit).
+- Le modèle SAM-Road++ est une réécriture d'après le papier, et non le code des auteurs, qui
+  n'a pas de licence. Leur configuration d'entraînement n'est pas publiée :
+  `configs/train.yaml` la reconstruit à partir du §5.3 du papier (voir l'audit).
 
 ## Licences et citation
 
@@ -435,7 +436,7 @@ threads.
 | `third_party/sam_road` (htcr) | MIT |
 | `third_party/sam_road/sam` (fork de Segment Anything) | Apache-2.0 |
 | Poids SAM ViT-B (`sam_vit_b_01ec64.pth`, Meta) | Apache-2.0 |
-| SAM-Road++ (earth-insights/samroadplus) | **aucune déclarée** : pas intégré (audit) |
+| SAM-Road++ (earth-insights/samroadplus) | **aucune déclarée** : aucun code repris ; `src/edgerunner/models/` réécrit le modèle d'après le papier |
 
 Pour citer : [CITATION.cff](CITATION.cff) (bouton « Cite this repository » sur GitHub), qui
 référence aussi les papiers SAM-Road, SAM-Road++ et Segment Anything.
