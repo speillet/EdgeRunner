@@ -25,6 +25,8 @@ constant, sans montée ni decay.
 - [Pilote SAM-Road++ sur Carhaix](../experiments/pilote-samroadpp.md) : avec SAM-Road++, 0,403
   de graph F1 moyen contre 0,072 avec l'optimiseur de l'article, sur cinq graines ; deux
   graphes vides contre quatre.
+- [Vague 001, essai 1](../experiments/001-1-lr-constant.md) : LR constant sur les A40, à 20 000 pas, en cours.
+- [Vague 001, essai 2](../experiments/001-2-adam-sans-decay.md) : planning conservé, sans weight decay, en cours.
 
 # Effet mesuré
 

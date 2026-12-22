@@ -1,5 +1,14 @@
 # Journal
 
+## 2026-12-22
+
+- Vague 001 lancée, deux essais de 20 000 pas à la graine 42, un changement chacun :
+  [LR constant](experiments/001-1-lr-constant.md) (scheduler, job 11233) et
+  [Adam sans weight decay](experiments/001-2-adam-sans-decay.md) (optimiseur, job 11234). Témoin : job 11207,
+  même commit et même graine. Scores à relever.
+- [Référence sur les A40](experiments/000-1-reference-a40.md) à 20 000 pas : graph F1 moyen de 0,8147,
+  écart-type de 0,0013 sur quatre graines. La graine 43 a échoué sur une panne de GPU et est relancée.
+
 ## 2026-12-21
 
 - `configs/train.yaml` passe à la montée et au cosinus (AdamW, weight decay 0,05), à la place de l'Adam
