@@ -3,11 +3,14 @@ type: Finding
 title: Budget et variabilité sur le pilote IGN
 description: Les graphes du pilote deviennent mesurables à 1 024 pas avec une dispersion entre graines.
 tags: [budget, bruit, pilote]
-generated: {by: openai/codex, at: "2026-12-16T00:28:05+01:00"}
+generated: {by: anthropic/claude-code, at: "2026-12-22T10:21:10+01:00"}
 sources:
   - id: measurements
     title: Mesures du pilote de Carhaix
     resource: ../references/pilote-carhaix.json
+  - id: labels
+    title: "Correction des labels du 2026-12-17 (PR #25 et #26)"
+    resource: https://github.com/speillet/EdgeRunner/pull/26
 x-ar-trials: 7
 x-ar-confidence: low
 ---
@@ -24,4 +27,10 @@ La dispersion mesure la variabilité du témoin SAM-Road sur Carhaix. Le nombre 
 pas et le seuil de bruit de la boucle restent à mesurer sur les folds officiels avec
 SAM-Road++. [Pilote de Carhaix](../experiments/pilote-carhaix.md)
 
+Ces mesures précèdent la correction des labels du 2026-12-17 : points du graphe tournés
+comme les images à l'entraînement (PR #25), labels d'éval sans décalage d'un demi-pixel
+(PR #26). Elles ne se comparent plus aux scores mesurés depuis, et leur écart-type ne sert
+pas de seuil de bruit. [^labels]
+
 [^measurements]: [Mesures et configuration du pilote](../references/pilote-carhaix.json)
+[^labels]: [Correction des labels du 2026-12-17](https://github.com/speillet/EdgeRunner/pull/26)
