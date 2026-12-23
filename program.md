@@ -142,5 +142,5 @@ le protocole ou le matériel change.
 | Clé | Valeur |
 | --- | --- |
 | Jobs simultanés | 3 |
-| Heures GPU par nuit | `<à fixer avec les administrateurs>` |
+| Heures GPU par nuit | 10h |
 | Vagues par session | 1, relue par le mainteneur avant la suivante (phase 4, étape 1) |
