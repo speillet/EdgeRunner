@@ -435,7 +435,8 @@ python sbatch/calibrate.py summary $DS/trials/calib-001 --runs $DS/runs
   évite ces redémarrages, si la partition accepte une limite plus longue.
 - `summary` donne, par variante, la moyenne, l'écart-type et l'étendue du graph F1. Il compte à
   part les essais dont l'AP route reste sous 0,15 : un tel essai n'a pas appris le masque de
-  route. Le seuil de bruit proposé est l'écart-type de la première variante, la référence.
+  route. Le seuil de bruit proposé est l'écart-type du graph F1 de la première variante, la
+  référence, sans ses échecs d'apprentissage.
 
 ### Lancer la boucle autoresearch
 
