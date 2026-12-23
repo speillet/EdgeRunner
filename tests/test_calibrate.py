@@ -123,12 +123,10 @@ def test_submit_refuses_a_dirty_checkout(repo: Path, tmp_path: Path) -> None:
         calibrate.submit(repo, tmp_path / "calib", tmp_path / "results.tsv")
 
 
-def test_summary_counts_failures_to_learn_apart(repo: Path, tmp_path: Path) -> None:
-    out, registry, runs = tmp_path / "calib", tmp_path / "results.tsv", tmp_path / "runs"
-    calibrate.plan(repo, out, 2000, [42, 43, 44], [REFERENCE, PAPER])
-    calibrate.submit(repo, out, registry)  # jobs 4001-4006
-    scores = {"4001": 0.6, "4002": 0.7, "4003": 0.0, "4004": 0.1, "4005": None, "4006": 0.3}
-    road_ap = {"4001": 0.45, "4002": 0.5, "4003": 0.11, "4004": 0.3, "4006": 0.35}
+def collected(
+    registry: Path, runs: Path, scores: dict[str, float | None], road_ap: dict[str, float]
+) -> None:
+    """Writes what trial_results.py collect would: states and graph F1, then each metrics.json."""
     lines = registry.read_text().splitlines()
     rows = [lines[0]]
     for line in lines[1:]:
@@ -141,9 +139,29 @@ def test_summary_counts_failures_to_learn_apart(repo: Path, tmp_path: Path) -> N
         (runs / job).mkdir(parents=True)
         (runs / job / "metrics.json").write_text(json.dumps({"road_ap": ap}))
 
+
+def test_summary_counts_failures_to_learn_apart(repo: Path, tmp_path: Path) -> None:
+    out, registry, runs = tmp_path / "calib", tmp_path / "results.tsv", tmp_path / "runs"
+    calibrate.plan(repo, out, 2000, [42, 43, 44], [REFERENCE, PAPER])
+    calibrate.submit(repo, out, registry)  # jobs 4001-4006
+    scores = {"4001": 0.6, "4002": 0.7, "4003": 0.0, "4004": 0.1, "4005": None, "4006": 0.3}
+    road_ap = {"4001": 0.45, "4002": 0.5, "4003": 0.11, "4004": 0.3, "4006": 0.35}
+    collected(registry, runs, scores, road_ap)
+
     text = calibrate.summary(out, registry, runs)
     assert "reference: 3 trials (COMPLETED 3), road AP < 0.15: 1" in text
     assert "paper-optim: 3 trials (COMPLETED 2, FAILED 1), road AP < 0.15: 0" in text
     assert "without the failures to learn: n=2 mean=0.650" in text
-    threshold = statistics.stdev([0.6, 0.7, 0.0])
-    assert f"noise threshold (sd of reference, all scored): {threshold:.3f}" in text
+    threshold = statistics.stdev([0.6, 0.7])  # 4003 did not learn the road mask
+    label = "noise threshold (sd of reference, without the failures to learn)"
+    assert f"{label}: {threshold:.3f}" in text
+
+
+def test_summary_needs_two_reference_trials_that_learned(repo: Path, tmp_path: Path) -> None:
+    out, registry, runs = tmp_path / "calib", tmp_path / "results.tsv", tmp_path / "runs"
+    calibrate.plan(repo, out, 2000, [42, 43], [REFERENCE])
+    calibrate.submit(repo, out, registry)  # jobs 4001-4002
+    collected(registry, runs, {"4001": 0.6, "4002": 0.0}, {"4001": 0.45, "4002": 0.11})
+
+    text = calibrate.summary(out, registry, runs)
+    assert "without the failures to learn): needs 2 scored trials that learned, has 1" in text

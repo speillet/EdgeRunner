@@ -7,7 +7,7 @@ r"""Phase 1 calibration (ROADMAP): the reference config over several seeds, and 
     python sbatch/calibrate.py submit $DS/trials/calib-001
     sbatch/wait_wave.sh <job ids of plan.tsv> > .waves/calib-001.tsv
     python sbatch/trial_results.py collect .waves/calib-001.tsv $DS/runs
-    python sbatch/calibrate.py summary $DS/trials/calib-001
+    python sbatch/calibrate.py summary $DS/trials/calib-001 --runs $DS/runs
 
 `plan` writes, per variant and seed, the configs/train.yaml of HEAD with `steps`, `seed` and the
 variant's overrides, then its trial archive (trial_snapshot.prepare, HEAD as base and trial).
@@ -15,7 +15,8 @@ variant's overrides, then its trial archive (trial_snapshot.prepare, HEAD as bas
 records each job in results.tsv. `summary` reads the collected states and graph F1 in results.tsv
 and the road AP of each metrics.json. A trial whose road AP stays under 0.15 did not learn the
 road mask (wiki/findings/optimiseur-budget-court.md): it is counted apart. The proposed noise
-threshold is the standard deviation of the reference variant's graph F1 (the first variant).
+threshold is the standard deviation of the reference variant's graph F1 (the first variant),
+without its failures to learn.
 """
 
 from __future__ import annotations
@@ -159,6 +160,9 @@ def summary(out: Path, registry: Path, runs: Path) -> str:
             }
         )
 
+    def learned(trials: list[dict[str, Any]]) -> list[float]:
+        return [t["graph_f1"] for t in trials if t["graph_f1"] is not None and not t["failed"]]
+
     def stats(values: list[float]) -> str:
         if not values:
             return "n=0"
@@ -169,22 +173,22 @@ def summary(out: Path, registry: Path, runs: Path) -> str:
     lines = []
     for name, trials in variants.items():
         scored = [t["graph_f1"] for t in trials if t["graph_f1"] is not None]
-        learned = [t["graph_f1"] for t in trials if t["graph_f1"] is not None and not t["failed"]]
         counts = sorted(Counter(t["status"] for t in trials).items())
         states = ", ".join(f"{state} {n}" for state, n in counts)
         failed = sum(t["failed"] for t in trials)
         lines += [
             f"{name}: {len(trials)} trials ({states}), road AP < {FAILED_ROAD_AP}: {failed}",
             f"  graph F1, all scored: {stats(scored)}",
-            f"  graph F1, without the failures to learn: {stats(learned)}",
+            f"  graph F1, without the failures to learn: {stats(learned(trials))}",
         ]
     reference = next(iter(variants), None)
     if reference:
-        scored = [t["graph_f1"] for t in variants[reference] if t["graph_f1"] is not None]
-        if len(scored) > 1:
-            lines.append(
-                f"noise threshold (sd of {reference}, all scored): {statistics.stdev(scored):.3f}"
-            )
+        values = learned(variants[reference])
+        label = f"noise threshold (sd of {reference}, without the failures to learn)"
+        if len(values) > 1:
+            lines.append(f"{label}: {statistics.stdev(values):.3f}")
+        else:
+            lines.append(f"{label}: needs 2 scored trials that learned, has {len(values)}")
     return "\n".join(lines)
 
 
