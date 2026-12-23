@@ -9,3 +9,5 @@
 - [Référence A40, graine 46, job 11211](11211.json)
 - [Vague 001, LR constant, job 11233](11233.json)
 - [Vague 001, Adam sans weight decay, job 11234](11234.json)
+- [Vague 002, montée seule, job 11292](11292.json)
+- [Vague 002, cosinus seul, job 11293](11293.json)

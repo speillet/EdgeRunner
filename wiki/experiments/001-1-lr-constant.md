@@ -3,7 +3,7 @@ type: Experiment
 title: "Vague 001, essai 1 : LR constant"
 description: "Scheduler seul : LR constant à la place de la montée et du cosinus. Le graph F1 perd 0,049."
 tags: [scheduler, optimisation, vague-001]
-generated: {by: anthropic/claude-code, at: "2026-12-23T10:36:26+01:00"}
+generated: {by: anthropic/claude-code, at: "2026-12-23T18:33:08+01:00"}
 sources:
   - id: measurements
     title: "metrics.json du job 11233"
@@ -51,7 +51,8 @@ au budget court du pilote.
   batch de 12. L'hypothèse est confirmée, sur une seule graine.
 - Le rappel perd le plus (−0,059, contre −0,032 pour la précision).
 - Le modèle apprend quand même (AP route de 0,62), à la différence des échecs du pilote de Carhaix.
-- L'essai ne sépare pas l'effet de la montée de celui de la décroissance.
+- L'essai ne sépare pas l'effet de la montée de celui de la décroissance : la vague 002 le fait
+  ([constat](../findings/cosinus-20000-pas.md)).
 
 [Optimiseur avec montée et cosinus](../techniques/montee-cosinus.md)
 
