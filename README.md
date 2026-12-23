@@ -65,6 +65,7 @@ EdgeRunner/
 │   │   └── upstream.py               chargement du model.py de sam_road (sous-module sam)
 │   ├── train.py                      entraînement pendant `steps` pas, last.ckpt
 │   ├── validate.py                   metrics.json d'un checkpoint via evaluate
+│   ├── report.py                     rapport visuel d'un checkpoint : graphe prédit face à la BD TOPO
 │   ├── tracking.py                   scores finaux dans TensorBoard, tâche ClearML facultative
 │   ├── debug.py                      debug seulement : 20 pas, score sur 8 patches, debug.json
 │   ├── evaluate.py                   score et provenance d'un essai sur le fold 0
@@ -75,6 +76,7 @@ EdgeRunner/
 │   ├── smoke.slurm                   contrôle des données sur un nœud (CPU)
 │   ├── trial.slurm                   un essai : archive déballée, entraînement DDP, metrics.json
 │   ├── debug.slurm                   debug seulement : le pipeline d'un essai en quelques minutes
+│   ├── report.slurm                  rapport visuel d'un run sur 1 A40 ($DS/runs/<job_id>/report)
 │   ├── check_frozen.sh                vérification des fichiers d'évaluation et des labels
 │   ├── wait_wave.sh                   attente et états finaux d'une liste de jobs
 │   ├── trial_snapshot.py              archive d'un commit, de ses sous-modules et de sa config
@@ -173,6 +175,40 @@ CLEARML_API_SECRET_KEY=...
 La boucle autoresearch ne lit que `results.tsv` : TensorBoard et ClearML servent à suivre et à
 comparer les runs, pas à décider.
 
+### Rapport visuel d'un run
+
+[`edgerunner.report`](src/edgerunner/report.py) montre le graphe prédit face à la BD TOPO,
+patch par patch. C'est un diagnostic : le score du run reste son `metrics.json`. Le rapport est
+porté de la branche `SAM-Road` sur le prédicteur de SAM-Road++.
+
+```bash
+just cluster report $DS/runs/<job_id>              # 1 A40 : $DS/runs/<job_id>/report/
+just report outputs/run/last.ckpt --data-root data/toy --max-patches 8 --workers 0   # en local
+```
+
+- **Patches.** Par défaut, ce sont ceux de `metrics.json` : le fold 0 et le sous-ensemble de
+  `configs/data.yaml`. Le rapport compte avec les fonctions de `edgerunner.evaluate` : ses
+  scores sont donc ceux de `metrics.json`. `report.html` indique si les patches sont les mêmes.
+- **Fichiers.** Le dossier `report/` reçoit :
+  - `report.html`, à ouvrir dans un navigateur ;
+  - `report.json` : les scores et les seuils de meilleur F1, jamais un `metrics.json` ;
+  - `patches.csv` : une ligne par patch ;
+  - `predictions.gpkg` : le graphe prédit et les emprises des patches, en EPSG:2154, à ouvrir
+    dans QGIS sur l'orthophoto ;
+  - `figures/` : les pires patches, des patches typiques et les meilleurs.
+- **Figure d'un patch.** De gauche à droite :
+  - l'image ;
+  - le graphe prédit : en vert à moins de 5 m de la BD TOPO, en rouge sinon. La BD TOPO
+    manquée est en bleu, la BD TOPO retrouvée en blanc ;
+  - la probabilité de route, avec les carrefours détectés.
+- **Options.**
+  - `--infer clé=valeur` change les seuils ou les NMS de l'extraction du graphe. Les choisir
+    sur le fold 0 reviendrait à les régler sur le fold noté.
+  - `--folds` lit d'autres folds. `test` et `ext_test` demandent `--final`.
+- **Code du modèle.** Sur le cluster, le job prend le code du modèle de l'essai
+  (`trial/src`) quand il contient `edgerunner.report`. Sinon, il prend celui du checkout
+  soumis. Il ne copie que les COG du fold 0.
+
 ## Ce que fait EdgeRunner, ce qui vient de l'amont
 
 | Brique | Fournie par | Détail |
@@ -246,9 +282,11 @@ Les distances sont écrites en mètres et converties par `${px:m,${gsd}}`. Passe
 | `just fmt` | formate et corrige automatiquement le code |
 | `just smoke data_root=/data` | overlays PNG, stats des labels, débit (`outputs/smoke`) |
 | `just debug [clé=valeur…]` | debug seulement : 20 pas sur le GPU local, sans SLURM, puis le score (§ Debug) |
+| `just report <ckpt> [options]` | rapport visuel d'un checkpoint : graphe prédit face à la BD TOPO (§ Rapport visuel d'un run) |
 | `just index <cog_dir> <out>` | index des COG avec les folds de road_graph_extractor |
 | `just cluster smoke [clé=valeur…]` | `sbatch/submit.sh` : copie du code sur le store, puis job SLURM (§ Cluster) |
 | `just cluster debug [clé=valeur…]` | debug seulement : le même pipeline sur 1 nœud × 3 A40, en quelques minutes (§ Debug) |
+| `just cluster report $DS/runs/<job_id>` | le rapport visuel d'un run sur 1 A40, dans `$DS/runs/<job_id>/report` |
 
 ## Données attendues (`data_root`)
 
