@@ -28,16 +28,20 @@ Avant la première soumission d'une session, depuis le checkout de référence d
 1. Archive. Elle refuse un commit qui touche aux chemins figés, et le dossier ne doit pas exister :
 
    ```bash
-   python sbatch/trial_snapshot.py prepare <base> <commit> .worktrees/ar-<NNN>-<k>/configs/train.yaml $DS/trials/<NNN>-<k>
+   python sbatch/trial_snapshot.py prepare <base> <commit> .worktrees/ar-<NNN>-<k>/configs/train.yaml $DS/trials/<NNN>-<k>-<slug>
    ```
 
    `<base>` est le commit de référence de la vague, `.worktrees/ar-<NNN>-<k>` le worktree propre
    de l'essai. Pour le témoin, `<commit>` est `<base>` et la config `configs/train.yaml`, celle
    de la base.
+
+   `<slug>` nomme ce que l'essai change et donne son nom au job : `007-2-cldice` à la graine 42
+   devient `42-cldice`. `squeue` n'affiche que 8 caractères : choisir un slug court, sans accent,
+   distinct des autres essais de la vague dès ses 5 premiers caractères (`temoin` pour le témoin).
 2. Soumission :
 
    ```bash
-   bash sbatch/submit.sh trial $DS/trials/<NNN>-<k>
+   bash sbatch/submit.sh trial $DS/trials/<NNN>-<k>-<slug>
    ```
 
    Relever `<id>` dans « Submitted batch job <id> ». La limite est de 6 h ; pour un budget plus
@@ -47,7 +51,7 @@ Avant la première soumission d'une session, depuis le checkout de référence d
 3. Enregistrement, aussitôt :
 
    ```bash
-   python sbatch/trial_results.py record <id> $DS/trials/<NNN>-<k>/manifest.json <steps>
+   python sbatch/trial_results.py record <id> $DS/trials/<NNN>-<k>-<slug>/manifest.json <steps>
    ```
 
    `<steps>` est la clé `steps` de la config de l'essai.

@@ -67,3 +67,7 @@ index *args:
 # the code on the store, then sbatch sbatch/<mode>.slurm from that copy (trial: just cluster trial <bundle>)
 cluster mode="smoke" *args:
     bash sbatch/submit.sh {{mode}} {{args}}
+
+# my SLURM jobs, with the full name of the trials and the parameters they change
+jobs:
+    squeue --me --format="%.9i %.24j %.2t %.11M %.12l %k"

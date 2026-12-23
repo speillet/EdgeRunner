@@ -3,7 +3,7 @@
 #   bash sbatch/submit.sh smoke [--n 64] [hydra overrides...]  (= just cluster smoke ...)
 # Overlays in $OUT/smoke. Env variables: see sbatch/common.sh. The first job on a node also
 # copies the COGs.
-#SBATCH --job-name=samroad-smoke
+#SBATCH --job-name=smoke
 #SBATCH --partition=jz,jz-nvme
 #SBATCH --nodes=1
 #SBATCH --ntasks=1

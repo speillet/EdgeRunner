@@ -6,6 +6,8 @@
 # The copy (CODE) keeps .git for the provenance of the runs but not the ignored files (.env, .venv,
 # data...): the variables of .env reach the job through its environment. A job reads the copy when
 # it starts: submitting other code also changes the jobs still pending.
+# A trial's job is named <seed>-<variant>, with the parameters it changes as its Slurm comment
+# (sbatch/describe_trial.py); `just jobs` lists both.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mode=${1:-}
@@ -48,5 +50,17 @@ if [ -L logs ] || rmdir logs 2>/dev/null || [ ! -e logs ]; then
 else
   echo "logs/ is not empty: Slurm logs in $CODE/logs" >&2
 fi
+options=()
+if [ "$mode" = trial ] && [ -n "${1:-}" ]; then
+  # PyYAML comes with the conda env (default: sbatch/common.sh). A missing name stops nothing.
+  py=${CONDA_ENV:-/mnt/stores/store-DAI/tmp/speillet/envs/edgerunner}/bin/python
+  [ -x "$py" ] || py=python3
+  if described=$("$py" sbatch/describe_trial.py "$1"); then
+    options=(--job-name="${described%%$'\n'*}" --comment="${described#*$'\n'}")
+    echo "job ${described/$'\n'/ | }" >&2
+  else
+    echo "no description of $1: the job keeps the name trial" >&2
+  fi
+fi
 cd "$CODE"
-sbatch "sbatch/$mode.slurm" "$@"
+sbatch ${options[@]+"${options[@]}"} "sbatch/$mode.slurm" "$@"
