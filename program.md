@@ -4,9 +4,10 @@ Lu par la skill autoresearch au début de chaque vague. Le mainteneur l'ajuste c
 la lecture de `wiki/log.md` (feuille de route, phase 4). Objectif : le graph F1 à 5 m sur le
 fold 0, mesuré par `edgerunner.evaluate` et relevé dans `results.tsv`.
 
-**État au 2026-12-21 : la boucle ne démarre pas encore.** Le graph F1 de référence, le seuil de
-bruit et le budget d'un essai viennent de la phase 1, qui n'a pas tourné. Tant qu'une de ces
-valeurs vaut `<phase 1>`, s'arrêter et le dire, sans lancer de job.
+**État au 2026-12-23 : la boucle ne démarre pas encore.** La phase 1 a tourné à 20 000 pas sur cinq
+graines : elle donne le budget, le graph F1 de référence et le seuil de bruit ci-dessous
+([référence](wiki/experiments/000-1-reference-a40.md)). Il reste à fixer le plafond d'heures GPU par
+nuit : d'ici là, s'arrêter et le dire, sans lancer de job.
 
 ## Direction
 
@@ -99,10 +100,10 @@ Le seuil de 0,15 vient du pilote local : la phase 1 le revoit.
 | --- | --- |
 | Branche de recherche | `research` |
 | Essais par vague (K, témoin compris) | 3 : deux hypothèses et le témoin, en une seule passe |
-| Budget : `steps` de chaque config | `<phase 1>` |
+| Budget : `steps` de chaque config | 20 000 |
 | Graine commune : `seed` de chaque config | 42 |
-| Graph F1 de référence du témoin | `<phase 1>` |
-| Seuil de bruit (graph F1) | `<phase 1 : écart-type entre graines du témoin>` |
+| Graph F1 de référence du témoin | 0,8148 (moyenne de cinq graines, 42 à 46) |
+| Seuil de bruit (graph F1) | 0,0012 (écart-type entre ces cinq graines) |
 | Matériel | 1 nœud × 3 A40 par essai |
 
 ## Plafonds
