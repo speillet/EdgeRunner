@@ -52,6 +52,11 @@ train *args:
 validate *args:
     uv run python -m edgerunner.validate {{args}}
 
+# visual report of a checkpoint, predicted graph against BD TOPO (diagnostic, never a score):
+# just report <run>/last.ckpt [--out DIR] [--data-root DIR] [--figures N] [--infer key=value...]
+report *args:
+    uv run python -m edgerunner.report {{args}}
+
 # debug only, on this machine's GPU without Slurm: configs/train.yaml cut to 20 steps, then scored
 # (outputs/debug/<time>, debug.json). 12 GB GPU: 512 px at 0.8 m/px; the real 1024 px at 0.4 m
 # fit the A40s: just cluster debug. Overrides after the recipe win: just debug data_root=...
@@ -63,7 +68,8 @@ debug *args:
 index *args:
     uv run python -m edgerunner.data.index {{args}}
 
-# SLURM job on the internal cluster, mode = smoke, debug or trial (a sbatch/<mode>.slurm): copy of
-# the code on the store, then sbatch sbatch/<mode>.slurm from that copy (trial: just cluster trial <bundle>)
+# SLURM job on the internal cluster, mode = smoke, debug, trial or report (a sbatch/<mode>.slurm):
+# copy of the code on the store, then sbatch sbatch/<mode>.slurm from that copy
+# (trial: just cluster trial <bundle>; report: just cluster report $DS/runs/<job_id>)
 cluster mode="smoke" *args:
     bash sbatch/submit.sh {{mode}} {{args}}
