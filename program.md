@@ -6,7 +6,7 @@ fold 0, mesuré par `edgerunner.evaluate` et relevé dans `results.tsv`.
 
 **État au 2026-12-23 : la boucle ne démarre pas encore.** La phase 1 a tourné à 20 000 pas sur cinq
 graines : elle donne le budget, le graph F1 de référence et le seuil de bruit ci-dessous
-([référence](wiki/experiments/000-1-reference-a40.md)). Il reste à fixer le plafond d'heures GPU par
+(jobs 11207, 11230, 11209, 11210 et 11211 de `results.tsv`). Il reste à fixer le plafond d'heures GPU par
 nuit : d'ici là, s'arrêter et le dire, sans lancer de job.
 
 ## Direction
@@ -101,10 +101,41 @@ Le seuil de 0,15 vient du pilote local : la phase 1 le revoit.
 | Branche de recherche | `research` |
 | Essais par vague (K, témoin compris) | 3 : deux hypothèses et le témoin, en une seule passe |
 | Budget : `steps` de chaque config | 20 000 |
-| Graine commune : `seed` de chaque config | 42 |
+| Graine commune : `seed` de chaque config | 42 (43 pour confirmer un gain) |
 | Graph F1 de référence du témoin | 0,8148 (moyenne de cinq graines, 42 à 46) |
-| Seuil de bruit (graph F1) | 0,0012 (écart-type entre ces cinq graines) |
+| Seuil de bruit (graph F1) | 0,0035 (calcul et usage ci-dessous) |
 | Matériel | 1 nœud × 3 A40 par essai |
+
+### Seuil de bruit : d'où il vient, à quoi il sert
+
+**À quoi il sert.** Deux entraînements identiques, à la graine près, ne donnent pas le même graph F1.
+Le seuil sépare un effet probable de ce hasard. La boucle l'utilise à deux endroits :
+
+- **juger un essai** : son écart au témoin de la vague doit dépasser le seuil pour compter ;
+- **contrôler le témoin** : s'il s'écarte du graph F1 de référence de plus que le seuil, la vague est
+  invalide.
+
+**Comment il a été obtenu** (2026-12-23), à partir des cinq graines de la config de référence, à
+20 000 pas, au commit `0bc9936` :
+
+| Graine | 42 | 43 | 44 | 45 | 46 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Job | 11207 | 11230 | 11209 | 11210 | 11211 |
+| Graph F1 | 0,8159 | 0,8151 | 0,8137 | 0,8158 | 0,8134 |
+
+1. Écart-type d'un seul run : σ = 0,0012 (0,00116).
+2. Un essai et son témoin sont chacun un seul run. Le bruit de leur écart est donc σ × √2 = 0,0016.
+3. Seuil : deux fois ce bruit, soit 0,0033, arrondi au-dessus à **0,0035**.
+
+Avec σ seul comme seuil, un essai sans effet passerait environ une fois sur quatre (23 %). Avec 0,0035,
+c'est environ 2 %, si le bruit est gaussien. L'ordre de grandeur seul est fiable : σ ne vient que de
+cinq graines.
+
+**Confirmer un gain.** Un essai au-dessus du seuil à la graine 42 est relancé à la graine 43, avec un
+témoin à la même graine. Il n'est fusionné que si l'écart est de même signe et dépasse aussi le seuil.
+
+**Quand le recalculer.** Le seuil vaut pour ce budget et cette config. Le mesurer à nouveau si `steps`,
+le protocole ou le matériel change.
 
 ## Plafonds
 
