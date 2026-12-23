@@ -14,6 +14,7 @@
 # then resumes from it (edgerunner.train --resume); ckpt/last.ckpt, every 30 min, covers a job
 # killed without warning. Each restart copies the data and starts up again (17-24 min), and the
 # log is appended to. The final scoring is not signalled: leave it ~15 min within the limit.
+# submit.sh replaces the job name by <seed>-<variant>; the log stays logs/trial_<job_id>.out.
 #SBATCH --job-name=trial
 #SBATCH --partition=jz,jz-nvme
 #SBATCH --nodes=1
@@ -24,7 +25,7 @@
 #SBATCH --time=06:00:00
 #SBATCH --requeue
 #SBATCH --signal=SIGUSR1@300
-#SBATCH --output=logs/%x_%j.out
+#SBATCH --output=logs/trial_%j.out
 #SBATCH --open-mode=append
 
 BUNDLE=${1:?usage: bash sbatch/submit.sh trial <bundle> [key=value...]}

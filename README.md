@@ -86,6 +86,7 @@ EdgeRunner/
 │   ├── stage_data.sh                 copie NVMe sur un nœud, testable sans SLURM
 │   ├── setup_env.sh                  env conda des jobs (une fois, puis après chaque changement de uv.lock)
 │   ├── submit.sh                     copie du code sur le store puis sbatch (les jobs ne lisent pas /home)
+│   ├── describe_trial.py             nom et commentaire Slurm d'un essai : graine, variante, paramètres changés
 │   └── requirements.txt              versions et hashes de uv.lock pour l'env conda (généré par pre-commit)
 ├── third_party/sam_road/        submodule htcr/sam_road (MIT), figé, jamais modifié
 ├── docs/                        audit de SAM-Road++, anciennes feuilles de route
@@ -302,7 +303,7 @@ variable d'environnement), prend l'index officiel s'il existe dans `$DS/index`, 
 reconstruit dans le dossier du run, copie les COG des folds 0–4 (`FOLDS=…` pour d'autres), la
 BD TOPO de toutes les régions de `$DS/bdtopo/*/troncon` et le checkpoint SAM ViT-B sur le NVMe
 du nœud (copie incrémentale, longue la première fois) et écrit dans `$DS/runs/<RUN_NAME>_<job>`.
-Journal SLURM : `logs/<job>_<id>.out` du clone, lien vers le `logs/` de la copie.
+Journal SLURM : `logs/<mode>_<id>.out` du clone, lien vers le `logs/` de la copie.
 
 `common.sh` fournit aussi `run_ddp` (un rang par GPU via `srun`, NCCL en TCP sur `bond0` : certains
 nœuds exposent un faux périphérique InfiniBand) pour les futurs jobs d'entraînement.
@@ -364,7 +365,14 @@ les autres jobs :
 
 ```bash
 bash sbatch/submit.sh trial "$TRIAL_BUNDLE"     # = just cluster trial "$TRIAL_BUNDLE"
+just jobs                                       # mes jobs, avec ce que chaque essai change
 ```
+
+Le job s'appelle `<graine>-<variante>`, par exemple `42-cosinus-seul`. `squeue` n'en affiche que
+8 caractères par défaut (`42-cosin`). La variante est le nom du dossier de l'archive, sans numéro de vague
+(`<NNN>-<k>-`) ni graine (`-s42`) : la choisir reconnaissable dès ses 5 premiers caractères.
+Le commentaire Slurm du job donne la vague et les paramètres changés par rapport à la base, lus dans l'archive
+par `sbatch/describe_trial.py` : `ar-002-planning: optim.warmup_frac=0.0 (base 0.03)`.
 
 `sbatch/trial.slurm` déballe l'archive dans `$DS/runs/<job_id>/trial`, puis lance
 `edgerunner.train` sur les 3 A40 du nœud avec le code de l'essai, pendant les `steps` de sa
