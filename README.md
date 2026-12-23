@@ -78,6 +78,7 @@ EdgeRunner/
 │   ├── debug.slurm                   debug seulement : le pipeline d'un essai en quelques minutes
 │   ├── report.slurm                  rapport visuel d'un run sur 1 A40 ($DS/runs/<job_id>/report)
 │   ├── check_frozen.sh                vérification des fichiers d'évaluation et des labels
+│   ├── check_protocol.py              clés de protocole d'un essai et patches de son score
 │   ├── wait_wave.sh                   attente et états finaux d'une liste de jobs
 │   ├── trial_snapshot.py              archive d'un commit, de ses sous-modules et de sa config
 │   ├── trial_results.py               reprise des jobs et collecte des scores vérifiés
@@ -109,7 +110,12 @@ index et des patches de validation. `index_matches_reference` dit si les index s
 référence, dont les empreintes sont dans `configs/index.sha256` (`null` sans ce fichier).
 
 Depuis le checkout de référence, `sbatch/check_frozen.sh <essai> <base>` compare les deux commits
-aux chemins déclarés dans `frozen.txt`.
+aux chemins déclarés dans `frozen.txt`. La config d'un essai peut aussi écraser des clés de
+`configs/data.yaml`, ce que ce script ne voit pas : `sbatch/check_protocol.py config <config>`
+compare ses clés de protocole (`gsd`, `patch_size`, folds, labels, `infer`, réglages du calcul
+par pas) à celles du checkout de référence. `sbatch/trial.slurm` le lance avant l'entraînement,
+puis contrôle les patches du `metrics.json` produit (`check_protocol.py metrics`) : un score sur
+d'autres patches devient `metrics.rejected.json` et le job échoue.
 
 ### Entraîner et scorer SAM-Road++
 
@@ -539,7 +545,7 @@ Le script s'arrête avec la marche à suivre s'il manque `claude`, l'env conda d
 Les règles `deny` de `.claude/settings.json` sont relatives à la racine du dépôt : elles ne
 couvrent pas les copies des fichiers figés dans `.worktrees/`. La garde des essais reste
 `check_frozen.sh`, que `trial_snapshot.py prepare` lance avant toute archive, puis la skill
-avant toute fusion.
+avant toute fusion, et `check_protocol.py`, que le job d'essai lance sur la config et sur le score.
 
 Les pièges déjà rencontrés sur ce cluster sont décrits dans l'ancienne feuille de route
 (§6 Pièges connus, §7 Journal).
