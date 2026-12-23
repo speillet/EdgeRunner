@@ -559,7 +559,7 @@ disparaissent en entraînement complet.
 | Fausse leçon tirée d'un essai bruité | Seuil de bruit, témoin dans chaque vague, champs `x-ar-trials` et `x-ar-confidence` |
 | Job exécuté avec le mauvais code | Extraction du commit dans `$DS/runs/<job_id>/src`, hash vérifié dans `metrics.json` |
 | L'agent modifie l'évaluation ou les labels pour gagner | Écriture refusée dans `settings.json`, `check_frozen.sh` avant soumission et avant fusion |
-| Gain obtenu en changeant les seuils d'inférence ou les clés de protocole | Tolérance de l'évaluation dans la zone figée ; la config d'un essai peut écraser `infer`, `gsd`, `patch_size` ou `data.train_folds` sans que `check_frozen.sh` le voie : `program.md` les exclut |
+| Gain obtenu en changeant les seuils d'inférence ou les clés de protocole | Tolérance de l'évaluation dans la zone figée ; `sbatch/check_protocol.py` refuse dans le job, avant l'entraînement, une config qui change `infer`, `gsd`, `patch_size`, les folds ou les labels, puis un score calculé sur d'autres patches |
 | Score recopié ou inventé | `metrics.json` écrit par le seul script d'évaluation |
 | Session interrompue en cours de vague | État `submitted` dans `results.tsv`, étape de reprise de la skill |
 | Dérive du cluster entre deux vagues | Témoin comparé au graph F1 de référence, vague invalidée en cas d'écart |

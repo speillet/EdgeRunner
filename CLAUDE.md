@@ -8,6 +8,8 @@ Les variantes peuvent modifier le modèle, les pertes, `data/augment.py` et la c
 d'entraînement. Les labels, la constitution des folds, `configs/data.yaml` et le calcul des scores
 font partie du protocole fixe décrit par `frozen.txt`. Exécuter
 `sbatch/check_frozen.sh <essai> <base>` depuis le checkout de référence avant de comparer un essai.
+`python sbatch/check_protocol.py config <config>` contrôle de même les clés de protocole de sa
+configuration, que le job d'essai vérifie aussi.
 
 Comparer les variantes sur un même nombre de pas et les mêmes patches du fold 0, au graph F1 à
 5 m produit par `edgerunner.evaluate`. Réserver les folds `test` et `ext_test` au bilan final.

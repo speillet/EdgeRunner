@@ -25,9 +25,13 @@ Avant la première soumission d'une session, depuis le checkout de référence d
 
 ## Soumettre un essai
 
-1. Archive. Elle refuse un commit qui touche aux chemins figés, et le dossier ne doit pas exister :
+1. Protocole, puis archive. `check_protocol.py` refuse une config qui change une clé de protocole
+   (`program.md`, « Pistes exclues ») ; le job la refuserait aussi, mais après l'attente et la
+   copie des données. L'archive refuse un commit qui touche aux chemins figés, et le dossier ne
+   doit pas exister :
 
    ```bash
+   python sbatch/check_protocol.py config .worktrees/ar-<NNN>-<k>/configs/train.yaml
    python sbatch/trial_snapshot.py prepare <base> <commit> .worktrees/ar-<NNN>-<k>/configs/train.yaml $DS/trials/<NNN>-<k>-<slug>
    ```
 
@@ -86,6 +90,7 @@ job est `logs/trial_<id>.out` dans le checkout de référence.
 
 | État | Cause probable | Suite |
 | --- | --- | --- |
+| `FAILED`, avec des lignes `protocol:` dans le journal | l'essai sort du protocole : une clé de sa config, ou les patches de son score, alors renommé `metrics.rejected.json` | pas un résultat : ne pas resoumettre, ne pas lire ce score, noter l'hypothèse comme hors protocole |
 | `FAILED` | erreur de l'essai ou de l'infrastructure | lire le journal : une erreur du code de l'essai est un résultat ; une erreur d'infrastructure se corrige, puis l'archive se resoumet |
 | `OUT_OF_MEMORY` | la variante dépasse la mémoire | résultat de l'essai, à noter dans le wiki s'il apprend quelque chose |
 | `TIMEOUT` | le job a épuisé ses 3 remises en file, ou le score final a dépassé la limite (un job trop long se remet seul en file et reprend de son checkpoint) | lire le journal ; resoumettre avec `SBATCH_TIMELIMIT` si le nombre de pas le justifie |
