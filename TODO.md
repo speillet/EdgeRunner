@@ -10,7 +10,7 @@ Liste de questions me permettant de mieux comprendre le code. Ce que je voudrais
 
 ### DATA
 
-- 1. Quel est le volume total de données sur lequel est fait les entrainements ? 
+- 1. Quel est le volume total de données sur lequel est fait les entrainements ?
 
   **Réponse.**
   - **Jeu complet** ([README](README.md), « Données attendues ») : 259 dalles BD ORTHO RVB à
@@ -42,7 +42,7 @@ Liste de questions me permettant de mieux comprendre le code. Ce que je voudrais
 
     Le journal de chaque job indique aussi `copying N COGs per node` et `X of COGs in Y s`.
 
-- 2. Sur quels folds les entrainements sont fait et sur quel fold le test fait aka sur quel fold les métriques sont calculés pour un run ? 
+- 2. Sur quels folds les entrainements sont fait et sur quel fold le test fait aka sur quel fold les métriques sont calculés pour un run ?
 
   **Réponse.**
   - **Entraînement** : folds `1` à `4` (`data.train_folds` de [data.yaml](configs/data.yaml)).
@@ -59,7 +59,7 @@ Liste de questions me permettant de mieux comprendre le code. Ce que je voudrais
   - **Point faible connu.** La config d'un essai peut écraser `data.train_folds`, et donc
     entraîner sur le fold 0. Seul [program.md](program.md) l'interdit : voir CODEBASES 3.
 
-- 3. Est-ce que les données sont toutes bien copiées ? D'où on été prises les données et sont-elles encore intactes ? 
+- 3. Est-ce que les données sont toutes bien copiées ? D'où on été prises les données et sont-elles encore intactes ?
 
   **Réponse.**
   - **Provenance.** Tout vient du projet road_graph_extractor, sur le store
@@ -101,7 +101,7 @@ Liste de questions me permettant de mieux comprendre le code. Ce que je voudrais
     l'octet près identique. Copier `$DS/runs/11207/index` dans `$DS/index` économiserait cette
     étape.
 
-- 4. Comment est faites la cross validation ? Est-ce que l'on pourrait améliorer le process existants ? 
+- 4. Comment est faites la cross validation ? Est-ce que l'on pourrait améliorer le process existants ?
 
   **Réponse.**
   - **Ce qui est fait : une seule partition fixe, sans validation croisée.** Les folds sont
@@ -143,7 +143,7 @@ Liste de questions me permettant de mieux comprendre le code. Ce que je voudrais
 
 ### OUTPUTS
 
-- 1. Où sont les fichiers de sorties comme le ckpt, les métriques etc ? 
+- 1. Où sont les fichiers de sorties comme le ckpt, les métriques etc ?
 
   **Réponse.**
 
@@ -175,7 +175,7 @@ Liste de questions me permettant de mieux comprendre le code. Ce que je voudrais
   une remise en file) sont supprimés une fois `last.ckpt` écrit
   ([train.py:240-244](src/edgerunner/train.py#L240-L244)).
 
-- 2. Est-ce que le wiki est bien implémenté ? Si oui comment celui-ci est retransmis à l'agent orchestrateur ou remis dans la codebase afin d'être réutilisable ? 
+- 2. Est-ce que le wiki est bien implémenté ? Si oui comment celui-ci est retransmis à l'agent orchestrateur ou remis dans la codebase afin d'être réutilisable ?
 
   **Réponse.**
   - **Oui, la structure est en place** :
@@ -276,7 +276,7 @@ Liste de questions me permettant de mieux comprendre le code. Ce que je voudrais
       panne ;
     - une vague de 3 essais à 20 000 pas coûte environ 45 h·GPU (3 jobs × 3 A40 × 5 h).
 
-- 2. Est-ce que la roadmap d'implémentation est finie ? Si non, quelles sont les parties de la roadmap restantes ? 
+- 2. Est-ce que la roadmap d'implémentation est finie ? Si non, quelles sont les parties de la roadmap restantes ?
 
   **Réponse.** Non. La section « État au 2026-12-21 » de [ROADMAP.md](ROADMAP.md) est en
   retard : elle dit encore que le job normal reste à lancer.
@@ -293,7 +293,7 @@ Liste de questions me permettant de mieux comprendre le code. Ce que je voudrais
   Il faut aussi mettre à jour l'état de la ROADMAP et les parties du README qui décrivent encore
   la phase 1 comme à venir.
 
-- 3. Est-ce que je devrais remettre des modules ou des répertoires en mode frozen pour les prochaines expériementations afin d'éviter des drifts ? 
+- 3. Est-ce que je devrais remettre des modules ou des répertoires en mode frozen pour les prochaines expériementations afin d'éviter des drifts ?
 
   **Réponse.**
   - **Ce qui est figé aujourd'hui.** [frozen.txt](frozen.txt) liste 24 chemins :
@@ -336,7 +336,7 @@ Liste de questions me permettant de mieux comprendre le code. Ce que je voudrais
     `test_claude_settings_protect_every_frozen_path` au vert. `frozen.txt` et
     `settings.json` sont eux-mêmes figés : c'est vous qui devez faire la modification.
 
-- 4. Quelles parties du code de SAM-Rod est reprie? 
+- 4. Quelles parties du code de SAM-Rod est reprie?
 
   **Réponse.** SAM-Road (htcr/sam_road, licence MIT) est un sous-module figé,
   `third_party/sam_road`, au commit 04b67c5. Il n'est jamais modifié : EdgeRunner l'importe.
@@ -367,7 +367,7 @@ Liste de questions me permettant de mieux comprendre le code. Ce que je voudrais
   Le commit des sous-modules est archivé avec chaque essai et enregistré dans la provenance du
   run.
 
-- 5. Quel partie de SAM-Road++ a été reprise dans cette codebase ? Quelles parties ont été modifiées et peuvent être susceptible de modifier le comportement du modèle d'origine ? 
+- 5. Quel partie de SAM-Road++ a été reprise dans cette codebase ? Quelles parties ont été modifiées et peuvent être susceptible de modifier le comportement du modèle d'origine ?
 
   **Réponse.** Aucun code des auteurs de SAM-Road++ n'est repris, car leur dépôt n'a pas de
   licence. Les deux apports du papier sont réécrits d'après le texte, sur la base de SAM-Road.
@@ -409,7 +409,7 @@ Liste de questions me permettant de mieux comprendre le code. Ce que je voudrais
   - Le docstring de `samroadpp.py` dit que les embeddings de position sont redimensionnés. À
     1 024 px, ils ne le sont pas : c'est sans effet sur le comportement.
 
-- 6. Est-ce que le wiki est bien implémenté pour chaque run en donnant un maximum d'information sur les changements apportés par rapport aux runs précédents ? 
+- 6. Est-ce que le wiki est bien implémenté pour chaque run en donnant un maximum d'information sur les changements apportés par rapport aux runs précédents ?
 
   **Réponse.** Pas pour chaque run : c'est voulu, mais avec des manques.
   - **Ce qui est consigné, par règle de [wiki-okf](.claude/skills/wiki-okf/SKILL.md) :**
