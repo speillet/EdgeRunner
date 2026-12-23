@@ -2,7 +2,7 @@
 
 Dec 15, 2026 · @Stéphane
 
-## État au 2026-12-21
+## État au 2026-12-23
 
 - **Code cible** : SAM-Road++ adapté aux données IGN, dans ce dépôt. Le code des auteurs n'a pas
   de licence déclarée ([audit](docs/audit_phase1.md), §1 et §9). `src/edgerunner/models/` réécrit
@@ -19,7 +19,8 @@ Dec 15, 2026 · @Stéphane
   - `uv.lock` et `sbatch/requirements.txt` figés.
 
   Les labels d'éval ont changé : les scores du pilote ne sont plus comparables aux prochains.
-  Reste #15, les empreintes de référence de l'index (PR #32), qui attend celles de `$DS/index`.
+  Les empreintes de référence de l'index sont figées dans `configs/index.sha256` (PR #32) :
+  `metrics.json` dit si un essai a été évalué sur cet index.
 - **Vérifié localement avec SAM-Road** : lecture des données IGN, évaluation du fold 0 et rejet
   des modifications aux chemins figés. [Résultats du pilote](#pilote-local-du-2026-12-15).
 - **Suivi Slurm** : `wait_wave.sh` testé avec `sacct` simulé. `.claude/settings.json` protège les
@@ -29,15 +30,17 @@ Dec 15, 2026 · @Stéphane
 - **Reprise des essais** : `trial_results.py` enregistre les jobs et relève les scores dont la
   provenance et le nombre de pas correspondent. Collecte vérifiée avec `sacct` simulé et les
   métriques du run local sur archive.
-- **Wiki OKF** : six fiches sources et les résultats du pilote sont validés en v0.3. Les
-  chiffres de référence SAM-Road++ restent à établir. [Index du wiki](wiki/index.md)
+- **Wiki OKF** : fiches sources, pilotes, référence sur les A40 et vague 001, au format OKF
+  v0.3. [Index du wiki](wiki/index.md)
 - **Skills** : `wiki-okf` (règles, gabarits des quatre types de page, `check_wiki.py` testé sur
   le wiki actuel), `slurm-trial` (archive, soumission, attente, collecte, échecs) et
   `autoresearch` (une vague, worktree par essai, témoin, fusion). `program.md` donne la
-  direction ; la boucle attend ses valeurs de la phase 1.
+  direction et, depuis la phase 1, le budget, la référence et le seuil de bruit.
 - **Job d'essai** : `sbatch/trial.slurm` déballe l'archive dans `$DS/runs/<job_id>/trial`,
-  entraîne en DDP et écrit `metrics.json`. Testé sans Slurm, de l'archive jusqu'à la collecte
-  par `trial_results.py` ; reste à le lancer sur le cluster (phase 0, étape 9).
+  entraîne en DDP et écrit `metrics.json`. Le premier essai sur le cluster, le job 11206
+  (500 pas, au commit 636c016), est allé de l'archive jusqu'à la collecte dans `results.tsv`
+  (phase 0, étape 9). Un job plus long que sa limite se remet en file et reprend de son
+  checkpoint (PR #49).
 - **Entraînement et score SAM-Road++** : `edgerunner.train` et `edgerunner.validate`. Le modèle
   est réécrit d'après le papier sur la base de SAM-Road (MIT), sans le code des auteurs. La chaîne
   config, 2 pas, `last.ckpt`, `metrics.json` est testée sur CPU ; 20 pas en bf16 tournent sur la
@@ -52,9 +55,22 @@ Dec 15, 2026 · @Stéphane
     écrasait l'autre, et les labels des runs 7109, 7110, 9227 et 9281 perdaient environ
     1 100 tronçons par fold ;
   - le commit d'un run lancé depuis la copie du store est enregistré, au lieu de `unknown`.
-- **Prochaines étapes, sur le cluster** :
-  - les empreintes de `$DS/index`, pour terminer #15 ;
-  - le job normal de l'étape 9, puis la phase 1 avec `sbatch/calibrate.py`.
+- **Phase 1 terminée le 2026-12-23** : l'essai est un entraînement complet de 20 000 pas
+  (environ 5 h sur 3 A40), sans budget court. Cinq graines de la référence (jobs 11207, 11230,
+  11209, 11210 et 11211, commit 0bc9936) donnent un graph F1 moyen de 0,8148, un écart-type de
+  0,0012 et un seuil de bruit de 0,0035 ([`program.md`](program.md)). L'étape 4, la
+  vérification du substitut, n'a plus d'objet : l'essai et l'entraînement complet se confondent.
+- **Vague 001, relue à la main** (phase 4, étape 1), contre le témoin 11207 (0,8159) :
+  - LR constant : 0,7665 ;
+  - Adam sans weight decay : 0,8170, sous le bruit.
+
+  La montée suivie du cosinus est gardée, et rien n'est fusionné.
+  [Journal du wiki](wiki/log.md)
+- **Prochaines étapes** :
+  - d'autres vagues relues une par une (phase 4, étape 1) ;
+  - puis les nuits en autonome (étape 2). `sbatch/autoresearch_loop.sh` borne la nuit
+    (`AUTORESEARCH_HOURS` ou `AUTORESEARCH_UNTIL`) et ne démarre pas une vague qui finirait
+    après (`AUTORESEARCH_WAVE_HOURS`, 5,5 h par défaut).
 - Feuilles de route précédentes : [SAM-Road++ Autoresearch HPC](docs/archive/ROADMAP_SAM-Road++.md)
   (audit de la phase 1, backlog de recherche) et [SAM-Road](docs/archive/ROADMAP_SAM-Road.md)
   (journal des runs). Le code d'entraînement SAM-Road est sur la branche `SAM-Road`.
@@ -494,6 +510,12 @@ La phase est terminée quand un gain trouvé au budget court se confirme en entr
 1. Démarrer petit : des vagues de 2 à 4 essais, relues une par une, pour corriger les skills.
 2. Passer en autonome : enchaîner les vagues la nuit, avec un plafond de jobs simultanés et un
    plafond d'heures GPU par nuit écrits dans `program.md`.
+
+   `sbatch/autoresearch_loop.sh` borne la nuit (`AUTORESEARCH_HOURS` ou `AUTORESEARCH_UNTIL`).
+   Il ne démarre pas une vague qui finirait après, d'après sa durée attendue
+   (`AUTORESEARCH_WAVE_HOURS`). À 20 000 pas, une vague de trois essais occupe 9 A40 pendant
+   environ 5,5 h, soit près de 50 heures GPU. Une nuit de 10 h n'en contient donc qu'une : deux
+   vagues à la suite demandent 11 h.
 3. Tous les 3 à 5 vagues, faire une passe de lint du wiki :
    - trancher les pages qui se contredisent par un nouvel essai ;
    - retester avec d'autres graines les conclusions en confiance `low` ;
