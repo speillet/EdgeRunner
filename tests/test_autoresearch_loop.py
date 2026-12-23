@@ -53,6 +53,8 @@ def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("AUTORESEARCH_INTERVAL", "0")
     for name in (
         "AUTORESEARCH_UNTIL",
+        "AUTORESEARCH_HOURS",
+        "AUTORESEARCH_WAVE_HOURS",
         "AUTORESEARCH_MAX_CALLS",
         "AUTORESEARCH_PERMISSION_MODE",
         "WAIT_WAVE_TIMEOUT_SECONDS",
@@ -123,12 +125,57 @@ def test_after_the_deadline_the_loop_only_collects_the_running_wave(checkout: Pa
     assert result.returncode == 0, result.stderr
     [args] = calls(checkout)
     assert "sans en lancer de nouvelle" in args[1]
-    assert "deadline passed, no job pending" in result.stdout
+    assert "no time left for a wave before the deadline, no job pending" in result.stdout
 
 
 def test_no_call_after_the_deadline_without_running_jobs(checkout: Path) -> None:
     result = loop(checkout, AUTORESEARCH_UNTIL="2000-01-01 00:00")
     assert result.returncode == 0 and calls(checkout) == []
+
+
+def test_no_wave_starts_that_would_end_after_the_night(checkout: Path) -> None:
+    """A 2 h night is shorter than a wave (5.5 h by default): nothing starts."""
+    result = loop(checkout, AUTORESEARCH_HOURS="2")
+    assert result.returncode == 0 and calls(checkout) == []
+    assert "no time left for a wave" in result.stdout
+
+
+def test_a_wave_starts_when_it_fits_in_the_night(checkout: Path) -> None:
+    result = loop(checkout, AUTORESEARCH_HOURS="10", AUTORESEARCH_MAX_CALLS="1")
+    assert result.returncode == 0, result.stderr
+    [args] = calls(checkout)
+    assert "Lance ou reprends une vague" in args[1]
+    assert "night ends" in result.stdout and "last new wave at" in result.stdout
+
+
+def test_late_in_the_night_the_loop_only_collects_the_running_wave(checkout: Path) -> None:
+    """3 h left, a wave takes 5.5 h: the running wave is collected, no other one starts."""
+    (checkout / "results.tsv").write_text(HEADER + SUBMITTED)
+    result = loop(checkout, AUTORESEARCH_HOURS="3", CLAUDE_DOES="collect")
+    assert result.returncode == 0, result.stderr
+    [args] = calls(checkout)
+    assert "sans en lancer de nouvelle" in args[1]
+
+
+def test_the_wave_length_is_a_setting(checkout: Path) -> None:
+    result = loop(
+        checkout, AUTORESEARCH_HOURS="3", AUTORESEARCH_WAVE_HOURS="1.5", AUTORESEARCH_MAX_CALLS="1"
+    )
+    assert result.returncode == 0, result.stderr
+    [args] = calls(checkout)
+    assert "Lance ou reprends une vague" in args[1]
+
+
+def test_the_earlier_of_until_and_hours_ends_the_night(checkout: Path) -> None:
+    result = loop(checkout, AUTORESEARCH_HOURS="10", AUTORESEARCH_UNTIL="2000-01-01 00:00")
+    assert result.returncode == 0 and calls(checkout) == []
+
+
+def test_night_settings_must_be_hours(checkout: Path) -> None:
+    for name in ("AUTORESEARCH_HOURS", "AUTORESEARCH_WAVE_HOURS"):
+        refused = loop(checkout, **{name: "dix"})
+        assert refused.returncode == 1 and f"{name}: not a number of hours" in refused.stderr
+    assert calls(checkout) == []
 
 
 def test_the_call_cap_ends_the_night(checkout: Path) -> None:

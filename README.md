@@ -517,7 +517,8 @@ Le script s'arrête avec la marche à suivre s'il manque `claude`, l'env conda d
   `dontAsk`, un appel toutes les 15 min.
 
   ```bash
-  AUTORESEARCH_UNTIL=07:00 bash sbatch/claude.sh loop   # arrêt : touch logs/autoresearch.stop
+  AUTORESEARCH_HOURS=10 bash sbatch/claude.sh loop      # ou AUTORESEARCH_UNTIL=07:00
+  touch logs/autoresearch.stop                          # arrêt entre deux appels
   ```
 
   - Avant la première nuit, lancer `bash sbatch/claude.sh` une fois en interactif et accepter
@@ -527,8 +528,14 @@ Le script s'arrête avec la marche à suivre s'il manque `claude`, l'env conda d
     boucle, la fenêtre tmux reste ouverte avec son code de sortie, jusqu'à `Entrée`.
   - Chaque appel lance une vague ou reprend celle en cours : l'état vit dans git, dans
     `results.tsv` et dans Slurm. Un appel peut donc se terminer pendant que ses jobs tournent.
-  - Après `AUTORESEARCH_UNTIL`, le script ne lance plus de vague. Il relève la vague en cours,
-    puis s'arrête.
+  - **Fin de nuit :** `AUTORESEARCH_HOURS` la fixe à partir du lancement, `AUTORESEARCH_UNTIL` à
+    une heure donnée ; avec les deux, la plus proche compte.
+  - **Pas de vague qui déborde :** une vague ne démarre que si elle peut finir avant cette heure,
+    d'après sa durée attendue, `AUTORESEARCH_WAVE_HOURS`. Par défaut 5,5 h : environ 4,6 h
+    d'entraînement à 20 000 pas et 0,83 s par pas, plus le démarrage, les validations et le score
+    final. Le journal donne l'heure de la dernière vague possible.
+  - **Fin de boucle :** passé cette heure, le script relève la vague en cours, puis s'arrête. Des
+    jobs restés en file d'attente peuvent encore la retarder.
   - `AUTORESEARCH_MAX_CALLS` (48 par défaut) borne le nombre d'appels, et
     `AUTORESEARCH_BUDGET_USD` (5 par défaut) le coût de chacun.
   - Le journal `logs/autoresearch_<date>.log` donne, pour chaque appel, son résultat, son coût
