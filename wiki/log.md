@@ -1,5 +1,13 @@
 # Journal
 
+## 2026-12-23
+
+- Vague 001 relevée, contre le témoin 11207 (0,8159). [LR constant](experiments/001-1-lr-constant.md) :
+  0,7665, soit −0,0494. [Adam sans weight decay](experiments/001-2-adam-sans-decay.md) : 0,8170, soit +0,0011,
+  sous le bruit. Décision : garder la montée et le cosinus, ne rien fusionner.
+- [Référence sur les A40](experiments/000-1-reference-a40.md) complétée par la graine 43 (job 11230) : moyenne
+  de 0,8148, écart-type de 0,0012 sur cinq graines.
+
 ## 2026-12-22
 
 - Vague 001 lancée, deux essais de 20 000 pas à la graine 42, un changement chacun :

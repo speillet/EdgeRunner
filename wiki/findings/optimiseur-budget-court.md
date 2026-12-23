@@ -3,8 +3,14 @@ type: Finding
 title: "Au budget court, l'optimiseur de l'article laisse la plupart des graphes vides"
 description: "Sur le pilote de Carhaix à 1 024 pas, Adam à LR constant ne produit un graphe que pour une graine sur cinq ; la montée et le cosinus en sauvent trois sur cinq."
 tags: [optimisation, budget, bruit, samroadpp]
-generated: {by: anthropic/claude-code, at: "2026-12-21T14:04:19+01:00"}
+generated: {by: anthropic/claude-code, at: "2026-12-23T10:36:26+01:00"}
 sources:
+  - id: m11207
+    title: "metrics.json du job 11207"
+    resource: ../references/11207.json
+  - id: m11233
+    title: "metrics.json du job 11233"
+    resource: ../references/11233.json
   - id: measurements
     title: "metrics.json des seize essais du pilote SAM-Road++"
     resource: ../references/pilote-samroadpp.json
@@ -30,11 +36,15 @@ graines sur cinq échouent : à ce budget, la dispersion entre graines domine.
 
 # Portée
 
-Le constat vaut pour un batch de 1 et 1 024 pas. Sur le cluster, avec un batch de 12, un LR
-constant peut se comporter autrement. La base utilise la montée et le cosinus depuis le
-2026-12-21 : la phase 1 doit vérifier ce choix au budget court des A40, contre l'optimiseur de
-l'article, sur au moins trois graines. Elle doit
-aussi compter les essais dont l'AP route reste sous 0,15 : un tel essai mesure un échec
+Les graphes vides sont propres au batch de 1 et à 1 024 pas. Sur les A40, à 20 000 pas en batch de 12, le LR
+constant apprend (AP route de 0,62) mais reste derrière : graph F1 de 0,7665 contre 0,8159 avec la montée et
+le cosinus, à la graine 42. [^m11233] [^m11207]
+[Vague 001, essai 1](../experiments/001-1-lr-constant.md)
+
+La base garde donc la montée et le cosinus. Le budget court des A40 n'a pas été testé. Il faudra y
+compter les essais dont l'AP route reste sous 0,15 : un tel essai mesure un échec
 d'apprentissage, pas l'effet d'une variante.
 
+[^m11207]: [metrics.json du job 11207](../references/11207.json)
+[^m11233]: [metrics.json du job 11233](../references/11233.json)
 [^measurements]: [Mesures et réglages des seize essais](../references/pilote-samroadpp.json)

@@ -1,11 +1,13 @@
 ---
 type: Experiment
 title: "Vague 001, essai 1 : LR constant"
-description: "Scheduler seul : LR constant à la place de la montée et du cosinus. Essai en cours, sans score."
+description: "Scheduler seul : LR constant à la place de la montée et du cosinus. Le graph F1 perd 0,049."
 tags: [scheduler, optimisation, vague-001]
-status: draft
-generated: {by: anthropic/claude-code, at: "2026-12-22T14:52:21+01:00"}
+generated: {by: anthropic/claude-code, at: "2026-12-23T10:36:26+01:00"}
 sources:
+  - id: measurements
+    title: "metrics.json du job 11233"
+    resource: ../references/11233.json
   - id: control
     title: "metrics.json du témoin, job 11207"
     resource: ../references/11207.json
@@ -35,10 +37,23 @@ au budget court du pilote.
 
 # Résultat
 
-Essai soumis le 2026-12-22, score à relever. Témoin : graph F1 de 0,8159 à la même graine
-[^control], pour un écart-type entre graines de 0,0013
-([référence](000-1-reference-a40.md)).
+| Essai | Job | Graph F1 à 5 m | Précision | Rappel | AP route |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Témoin | 11207 | 0,8159 | 0,9242 | 0,7303 | 0,6816 |
+| LR constant | 11233 | 0,7665 | 0,8926 | 0,6717 | 0,6167 |
+
+Écart au témoin : −0,0494, pour un écart-type entre graines de 0,0012
+([référence](000-1-reference-a40.md)). [^measurements] [^control]
+
+# Lecture
+
+- La baisse vaut une quarantaine de fois le bruit : la montée et le cosinus servent aussi à 20 000 pas en
+  batch de 12. L'hypothèse est confirmée, sur une seule graine.
+- Le rappel perd le plus (−0,059, contre −0,032 pour la précision).
+- Le modèle apprend quand même (AP route de 0,62), à la différence des échecs du pilote de Carhaix.
+- L'essai ne sépare pas l'effet de la montée de celui de la décroissance.
 
 [Optimiseur avec montée et cosinus](../techniques/montee-cosinus.md)
 
+[^measurements]: [metrics.json du job 11233](../references/11233.json)
 [^control]: [metrics.json du témoin](../references/11207.json)

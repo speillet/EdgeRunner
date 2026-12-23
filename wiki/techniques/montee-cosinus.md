@@ -3,12 +3,21 @@ type: Technique
 title: "Optimiseur avec montée et cosinus"
 description: "AdamW avec weight decay, montée linéaire du LR puis cosinus, à la place de l'Adam à LR constant de l'article."
 tags: [optimisation, samroadpp]
-generated: {by: anthropic/claude-code, at: "2026-12-21T14:04:19+01:00"}
+generated: {by: anthropic/claude-code, at: "2026-12-23T10:36:26+01:00"}
 sources:
+  - id: m11207
+    title: "metrics.json du job 11207"
+    resource: ../references/11207.json
+  - id: m11233
+    title: "metrics.json du job 11233"
+    resource: ../references/11233.json
+  - id: m11234
+    title: "metrics.json du job 11234"
+    resource: ../references/11234.json
   - id: measurements
     title: "metrics.json des seize essais du pilote SAM-Road++"
     resource: ../references/pilote-samroadpp.json
-x-ar-trials: 10
+x-ar-trials: 12
 x-ar-confidence: medium
 ---
 
@@ -25,8 +34,10 @@ constant, sans montée ni decay.
 - [Pilote SAM-Road++ sur Carhaix](../experiments/pilote-samroadpp.md) : avec SAM-Road++, 0,403
   de graph F1 moyen contre 0,072 avec l'optimiseur de l'article, sur cinq graines ; deux
   graphes vides contre quatre.
-- [Vague 001, essai 1](../experiments/001-1-lr-constant.md) : LR constant sur les A40, à 20 000 pas, en cours.
-- [Vague 001, essai 2](../experiments/001-2-adam-sans-decay.md) : planning conservé, sans weight decay, en cours.
+- [Vague 001, essai 1](../experiments/001-1-lr-constant.md) : LR constant sur les A40, à 20 000 pas : −0,0494 sans la montée
+  ni le cosinus.
+- [Vague 001, essai 2](../experiments/001-2-adam-sans-decay.md) : planning conservé, sans weight decay :
+  +0,0011, sous le bruit.
 
 # Effet mesuré
 
@@ -35,9 +46,17 @@ contre une sur cinq sans eux. Sans les apports de SAM-Road++, les cinq graines p
 graphe (0,458 en moyenne). [Optimiseur et budget court](../findings/optimiseur-budget-court.md)
 [^measurements]
 
+À 20 000 pas en batch de 12 sur les A40, le planning vaut 0,049 de graph F1 à la graine 42 : 0,8159 avec,
+0,7665 à LR constant, pour un écart-type entre graines de 0,0012. [^m11207] [^m11233] Retirer le weight decay
+en gardant le planning ne change rien de mesurable. [^m11234]
+
 # À tester ensuite
 
-Vérifier en phase 1, au budget court du cluster (batch de 12), que la montée et le cosinus
-restent meilleurs que l'optimiseur de l'article. Essayer aussi une montée plus longue (5 à 10 % des pas).
+- Une montée plus longue (5 à 10 % des pas) et un autre plancher du cosinus.
+- La montée seule, puis le cosinus seul, pour savoir lequel compte.
+- Le LR constant sur une deuxième graine à 20 000 pas.
 
+[^m11207]: [metrics.json du job 11207](../references/11207.json)
+[^m11233]: [metrics.json du job 11233](../references/11233.json)
+[^m11234]: [metrics.json du job 11234](../references/11234.json)
 [^measurements]: [Mesures et réglages des seize essais](../references/pilote-samroadpp.json)
