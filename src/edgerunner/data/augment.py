@@ -11,6 +11,7 @@ import math
 from dataclasses import dataclass
 
 import torch
+import torch.nn.functional as F  # noqa: N812
 from torch import Tensor
 from torchvision.transforms.v2 import functional as TF  # noqa: N812
 
@@ -19,7 +20,7 @@ from torchvision.transforms.v2 import functional as TF  # noqa: N812
 class ColorJitter:
     """Amplitudes (section `augment` de la config), tirées indépendamment pour chaque image."""
 
-    color: bool = True  # false : batch inchangé, ni couleur ni flou
+    color: bool = True  # false : batch inchangé, ni couleur, ni flou, ni ombre
     p: float = 0.8  # part des images dont les couleurs changent
     brightness: float = 0.2  # facteur dans [1 - x, 1 + x]
     contrast: float = 0.2
@@ -28,10 +29,49 @@ class ColorJitter:
     gamma: float = 0.2  # gamma dans [1 - x, 1 + x]
     blur_p: float = 0.1  # part des images floutées
     blur_sigma: float = 1.0  # écart-type maximal du flou gaussien, en pixels du patch
+    shadow_p: float = 0.0  # part des images avec des ombres simulées (0 : aucune, aucun tirage)
+    shadow_strength: float = 0.7  # part de lumière ôtée au plus ; au moins 0,3 (ou ce maximum)
+    shadow_cover: float = 0.4  # part de l'image à l'ombre au plus ; au moins 0,1 (ou ce maximum)
+    shadow_size: float = 32.0  # taille des taches d'ombre, en pixels du patch, à un facteur 2 près
 
 
 def _uniform(gen: torch.Generator | None, low: float, high: float) -> float:
     return low + (high - low) * float(torch.rand((), generator=gen))
+
+
+# Une ombre au sol reçoit encore la lumière du ciel : elle perd moins de bleu que de rouge.
+SHADOW_RGB = (1.0, 0.95, 0.85)
+
+
+def shadow_mask(
+    height: int,
+    width: int,
+    cover: float,
+    size: float,
+    gen: torch.Generator | None,
+    device: torch.device | str = "cpu",
+) -> Tensor:
+    """Taches irrégulières à bord doux, comme des ombres d'arbres : [H, W] dans 0..1.
+
+    Un bruit gaussien tiré sur une grille de maille `size` px (sur CPU, donc reproductible) est
+    agrandi sur `device`, puis seuillé pour couvrir environ la part `cover` de l'image.
+    """
+    grid = [max(2, math.ceil(n / size) + 1) for n in (height, width)]
+    noise = torch.randn((1, 1, *grid), generator=gen).to(device)
+    field = F.interpolate(noise, size=(height, width), mode="bicubic", align_corners=True)[0, 0]
+    coarse = field[:: max(1, height // 128), :: max(1, width // 128)]
+    level = torch.quantile(coarse.flatten(), 1.0 - cover)
+    return torch.sigmoid((field - level) / 0.05)
+
+
+def _shadow(img: Tensor, cfg: ColorJitter, gen: torch.Generator | None) -> Tensor:
+    """img float [3, H, W] en 0..1, assombrie dans des taches ; les labels ne changent pas."""
+    strength = _uniform(gen, min(0.3, cfg.shadow_strength), cfg.shadow_strength)
+    cover = _uniform(gen, min(0.1, cfg.shadow_cover), cfg.shadow_cover)
+    size = cfg.shadow_size * 2.0 ** _uniform(gen, -1.0, 1.0)
+    mask = shadow_mask(img.shape[1], img.shape[2], cover, size, gen, img.device).to(img)
+    tint = torch.tensor(SHADOW_RGB).to(img)
+    return img * (1.0 - strength * tint[:, None, None] * mask)
 
 
 def _jitter(img: Tensor, cfg: ColorJitter, gen: torch.Generator | None) -> Tensor:
@@ -62,6 +102,9 @@ def color_jitter(
         return rgb
     out = []
     for img in rgb.permute(0, 3, 1, 2) / 255.0:
+        # l'ombre appartient à la scène : avant la radiométrie de la prise de vue
+        if cfg.shadow_p > 0 and float(torch.rand((), generator=generator)) < cfg.shadow_p:
+            img = _shadow(img, cfg, generator)
         if float(torch.rand((), generator=generator)) < cfg.p:
             img = _jitter(img, cfg, generator)
         if cfg.blur_sigma > 0 and float(torch.rand((), generator=generator)) < cfg.blur_p:

@@ -38,6 +38,12 @@ optim:
   min_lr_factor: 0.01      # LR at the last step, x each group's LR (1: constant, else cosine)
   ema_decay: null          # e.g. 0.999: EMA of the weights, validated and saved in last.ckpt
 
+augment:                   # simulated shadows, beside the colour keys of configs/data.yaml
+  shadow_p: 0.0            # share of images with shadows; 0: none
+  shadow_strength: 0.7     # largest share of light removed
+  shadow_cover: 0.4        # largest share of the image in shadow
+  shadow_size: ${px:12,${gsd}}    # size of the patches of shadow, within a factor of 2
+
 infer:                     # road graph scored by edgerunner.validate (paper §4.4, §5.3)
   road_threshold: 0.5
   keypoint_threshold: 0.5
