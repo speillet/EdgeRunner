@@ -2,6 +2,10 @@
 
 ## 2026-12-23
 
+- Vague 002 relevée, contre le témoin 11207 (0,8159), seuil de 0,0035. [Montée seule](experiments/002-1-montee-seule.md)
+  (job 11292) : 0,7854, soit −0,0305. [Cosinus seul](experiments/002-2-cosinus-seul.md) (job 11293) : 0,8116, soit
+  −0,0043. [Le cosinus porte l'essentiel du gain](findings/cosinus-20000-pas.md). Décision : garder les deux, ne
+  rien fusionner.
 - Vague 001 relevée, contre le témoin 11207 (0,8159). [LR constant](experiments/001-1-lr-constant.md) :
   0,7665, soit −0,0494. [Adam sans weight decay](experiments/001-2-adam-sans-decay.md) : 0,8170, soit +0,0011,
   sous le bruit. Décision : garder la montée et le cosinus, ne rien fusionner.
