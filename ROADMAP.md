@@ -2,7 +2,7 @@
 
 Dec 15, 2026 · @Stéphane
 
-## État au 2026-12-23
+## État au 2026-12-24
 
 - **Code cible** : SAM-Road++ adapté aux données IGN, dans ce dépôt. Le code des auteurs n'a pas
   de licence déclarée ([audit](docs/audit_phase1.md), §1 et §9). `src/edgerunner/models/` réécrit
@@ -30,8 +30,8 @@ Dec 15, 2026 · @Stéphane
 - **Reprise des essais** : `trial_results.py` enregistre les jobs et relève les scores dont la
   provenance et le nombre de pas correspondent. Collecte vérifiée avec `sacct` simulé et les
   métriques du run local sur archive.
-- **Wiki OKF** : fiches sources, pilotes, référence sur les A40 et vague 001, au format OKF
-  v0.3. [Index du wiki](wiki/index.md)
+- **Wiki OKF** : fiches sources, pilotes, référence sur les A40 et vagues 001 et 002, au format
+  OKF v0.3. [Index du wiki](wiki/index.md)
 - **Skills** : `wiki-okf` (règles, gabarits des quatre types de page, `check_wiki.py` testé sur
   le wiki actuel), `slurm-trial` (archive, soumission, attente, collecte, échecs) et
   `autoresearch` (une vague, worktree par essai, témoin, fusion). `program.md` donne la
@@ -66,8 +66,23 @@ Dec 15, 2026 · @Stéphane
 
   La montée suivie du cosinus est gardée, et rien n'est fusionné.
   [Journal du wiki](wiki/log.md)
+- **Vague 002, relue à la main**, contre le même témoin :
+  - montée seule, sans cosinus : 0,7854 ;
+  - cosinus seul, sans montée : 0,8116, juste au-delà du seuil.
+
+  Le cosinus porte l'essentiel du gain ; la base garde les deux, et rien n'est fusionné
+  ([constat](wiki/findings/cosinus-20000-pas.md)).
+- **Contrôle du protocole** (PR #58) : `sbatch/check_protocol.py` refuse dans le job d'essai une
+  config qui change une clé de protocole, avant l'entraînement, puis un score calculé sur
+  d'autres patches. Les skills le lancent avant l'archive.
+- **Confirmation à la graine 43** : `program.md` ne fusionne un gain qu'une fois confirmé à une
+  deuxième graine. La skill autoresearch en fait une vague de confirmation, qui suit la vague où
+  le candidat est apparu.
 - **Prochaines étapes** :
   - d'autres vagues relues une par une (phase 4, étape 1) ;
+  - avant les nuits en autonome, figer `sbatch/trial.slurm` et `sbatch/check_protocol.py`
+    (`frozen.txt`, règles `deny` de `.claude/settings.json`) et autoriser
+    `python sbatch/check_protocol.py` et `git merge --no-ff --no-edit ar/*` ;
   - puis les nuits en autonome (étape 2). `sbatch/autoresearch_loop.sh` borne la nuit
     (`AUTORESEARCH_HOURS` ou `AUTORESEARCH_UNTIL`) et ne démarre pas une vague qui finirait
     après (`AUTORESEARCH_WAVE_HOURS`, 5,5 h par défaut).
@@ -505,7 +520,8 @@ règles.
 
 ## Phase 4 : faire tourner la boucle sur Slurm
 
-La phase est terminée quand un gain trouvé au budget court se confirme en entraînement complet.
+Depuis la phase 1, un essai est un entraînement complet de 20 000 pas. La phase est terminée
+quand un gain se confirme à une deuxième graine et entre dans la branche de recherche.
 
 1. Démarrer petit : des vagues de 2 à 4 essais, relues une par une, pour corriger les skills.
 2. Passer en autonome : enchaîner les vagues la nuit, avec un plafond de jobs simultanés et un
@@ -523,8 +539,9 @@ La phase est terminée quand un gain trouvé au budget court se confirme en entr
    - signaler les liens cassés et les pages orphelines.
 4. Chaque matin : lire `wiki/log.md`, valider les `Finding` solides (champ `verified`), ajuster
    `program.md`.
-5. Chaque semaine : relancer en entraînement complet la meilleure branche et comparer au score
-   de référence.
+5. Chaque semaine : relancer la tête de la branche de recherche sur les graines 44 à 46 et
+   comparer au graph F1 de référence (0,8148, moyenne de cinq graines). Cette mesure dit si les
+   gains confirmés sur deux graines s'additionnent et tiennent sur d'autres graines.
 
 Les états de job à traiter explicitement dans `slurm-trial` : `FAILED`, `TIMEOUT`,
 `OUT_OF_MEMORY`, `CANCELLED` et `PREEMPTED`. Un essai échoué n'est pas un graph F1 nul : il va
@@ -578,13 +595,14 @@ disparaissent en entraînement complet.
 - [x] La licence de SAM-Road++ est-elle obtenue ? Non, mais la réécriture d'après le papier, sans
   le code des auteurs, est acceptée depuis le 2026-12-21 (audit, §9 point 1).
 - [ ] L'usage de Global-Scale est-il autorisé, pour contrôler l'installation sur un score publié ?
-- [ ] Combien de GPU en parallèle et quel plafond d'heures GPU par nuit ? Un job utilise
-  aujourd'hui 1 nœud × 3 A40, sur les partitions `jz` et `jz-nvme`, partagées avec d'autres
-  équipes.
+- [x] Combien de GPU en parallèle et quel plafond d'heures GPU par nuit ? Un job utilise
+  1 nœud × 3 A40, sur les partitions `jz` et `jz-nvme`, partagées avec d'autres équipes.
+  `program.md` fixe 3 jobs simultanés et 120 heures GPU par nuit, soit deux vagues de trois
+  essais (PR #61).
 - [ ] Le nœud de connexion accepte-t-il un processus long avec accès à Internet ?
-- [ ] Durée d'un entraînement complet, pour dimensionner le budget court ? Le rythme est mesuré :
-  0,83 s par pas sur 3 A40 (debug 11163), soit environ 4,6 h pour les 20 000 pas de
-  `configs/train.yaml`. Reste à fixer, en phase 1, le nombre de pas d'un entraînement complet.
+- [x] Durée d'un entraînement complet, pour dimensionner le budget court ? 20 000 pas, environ
+  5 h sur 3 A40 (0,83 s par pas, debug 11163). La phase 1 a gardé ce budget pour chaque essai :
+  il n'y a pas de budget court.
 - [x] Existe-t-il un jeu de test séparé du jeu de validation ? Oui : le fold `test` (20 dalles,
   jamais utilisé) et `ext_test` (69 dalles de 14 départements hors Bretagne).
 

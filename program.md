@@ -30,8 +30,9 @@ une voisine.
    - moyenne exponentielle des poids (`ema_decay`, par exemple 0,999) ;
    - `BASE_LR` et `ENCODER_LR_FACTOR`.
 
-   Au budget court, un planning se termine plus tôt qu'en entraînement complet : un gain de
-   planning est à confirmer en entraînement complet avant d'être tenu pour acquis.
+   Les vagues 001 et 002 ont mesuré le planning à 20 000 pas : le cosinus porte l'essentiel du
+   gain, et la montée n'ajoute que 0,004, à retester à la graine 43
+   ([constat](wiki/findings/cosinus-20000-pas.md)).
 2. **Augmentations** (`data/augment.py`, sections `augment` et `data.flip`). L'effet de la
    couleur et du miroir reste à mesurer : au pilote, les graphes étaient encore vides
    ([technique couleur-miroir](wiki/techniques/couleur-miroir.md)). Autres pistes : force des
@@ -76,7 +77,7 @@ une voisine.
 ### À retester
 
 Les pistes du [pilote SAM-Road++](wiki/experiments/pilote-samroadpp.md), mesurées sur RTX A2000
-en batch de 1 et en patches de 256 px, sont à confirmer au budget court du cluster :
+en batch de 1 et en patches de 256 px, sont à confirmer sur le cluster, à 20 000 pas :
 
 - les deux ajouts de SAM-Road++, activés ou non ensemble : aucun gain sur le pilote ;
 - le déplacement des nœuds activé seulement après la montée du LR. Au début de l'entraînement,
@@ -137,6 +138,8 @@ cinq graines.
 
 **Confirmer un gain.** Un essai au-dessus du seuil à la graine 42 est relancé à la graine 43, avec un
 témoin à la même graine. Il n'est fusionné que si l'écart est de même signe et dépasse aussi le seuil.
+La skill autoresearch en fait une vague de confirmation, la suivante, qui ne compte que les
+candidats et leur témoin.
 
 **Quand le recalculer.** Le seuil vaut pour ce budget et cette config. Le mesurer à nouveau si `steps`,
 le protocole ou le matériel change.

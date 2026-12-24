@@ -23,6 +23,6 @@ x-ar-confidence: <low | medium | high>
 
 # Portée
 
-<Ce que le constat ne dit pas : autre budget, autre fold, entraînement complet.>
+<Ce que le constat ne dit pas : autre budget, autre fold, autre graine.>
 
 [^measurements]: [metrics.json du job <job_id>](../references/<job_id>.json)
