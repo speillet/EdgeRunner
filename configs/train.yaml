@@ -24,6 +24,10 @@ model:                     # SAM-Road keys, plus those of SAM-Road++ (arXiv 2411
   LINE_WIDTH: ${px:3,${gsd}}
   EXTEND_SAMPLES: 15       # n, per extension
   LINE_SAMPLES: 20         # m, between the nodes
+  # mask loss = MASK x (BCE, keypoint channel x KEYPOINT, + DICE x soft Dice of the roads)
+  MASK_LOSS_WEIGHT: 1.0
+  KEYPOINT_LOSS_WEIGHT: 1.0
+  ROAD_DICE_WEIGHT: 0.0    # 0: SAM-Road's BCE alone
 
 # AdamW on the upstream groups, warmup then cosine (the SAM-Road branch's recipe). The paper's
 # constant-LR Adam (weight_decay 0.0, warmup_frac 0.0, min_lr_factor 1.0) left 4 graphs out of

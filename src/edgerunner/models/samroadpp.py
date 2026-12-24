@@ -62,6 +62,10 @@ PLUS = {
     "LINE_WIDTH": 3,  # width of the sampled line, "to simulate a road"
     "EXTEND_SAMPLES": 15,  # n, per extension
     "LINE_SAMPLES": 20,  # m, between the two nodes
+    # training losses (models/losses.py); these defaults give SAM-Road's loss
+    "MASK_LOSS_WEIGHT": 1.0,  # whole mask loss, against the topology loss
+    "KEYPOINT_LOSS_WEIGHT": 1.0,  # keypoint channel of the mask criterion
+    "ROAD_DICE_WEIGHT": 0.0,  # soft Dice on the road mask, added to the criterion
 }
 LINE_ACROSS = 3  # samples across the line width
 # `optim` section: the paper trains with Adam at the base LR, i.e. AdamW without weight decay and
@@ -219,7 +223,14 @@ class SAMRoadPP(SAMRoad):
             batch["pixel_valid"],
         )
         mask_loss, topo_loss = compute_losses(
-            mask_logits, topo_logits, batch, self.mask_criterion, self.topo_criterion
+            mask_logits,
+            topo_logits,
+            batch,
+            self.mask_criterion,
+            self.topo_criterion,
+            mask_weight=float(self.config.MASK_LOSS_WEIGHT),
+            keypoint_weight=float(self.config.KEYPOINT_LOSS_WEIGHT),
+            road_dice_weight=float(self.config.ROAD_DICE_WEIGHT),
         )
         return mask_loss, topo_loss, mask_scores, topo_scores
 
