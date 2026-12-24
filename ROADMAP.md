@@ -595,9 +595,10 @@ disparaissent en entraînement complet.
 - [x] La licence de SAM-Road++ est-elle obtenue ? Non, mais la réécriture d'après le papier, sans
   le code des auteurs, est acceptée depuis le 2026-12-21 (audit, §9 point 1).
 - [ ] L'usage de Global-Scale est-il autorisé, pour contrôler l'installation sur un score publié ?
-- [ ] Combien de GPU en parallèle et quel plafond d'heures GPU par nuit ? Un job utilise
-  aujourd'hui 1 nœud × 3 A40, sur les partitions `jz` et `jz-nvme`, partagées avec d'autres
-  équipes. `program.md` fixe 3 jobs simultanés et 10 h par nuit.
+- [x] Combien de GPU en parallèle et quel plafond d'heures GPU par nuit ? Un job utilise
+  1 nœud × 3 A40, sur les partitions `jz` et `jz-nvme`, partagées avec d'autres équipes.
+  `program.md` fixe 3 jobs simultanés et 120 heures GPU par nuit, soit deux vagues de trois
+  essais (PR #61).
 - [ ] Le nœud de connexion accepte-t-il un processus long avec accès à Internet ?
 - [x] Durée d'un entraînement complet, pour dimensionner le budget court ? 20 000 pas, environ
   5 h sur 3 A40 (0,83 s par pas, debug 11163). La phase 1 a gardé ce budget pour chaque essai :

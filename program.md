@@ -4,11 +4,10 @@ Lu par la skill autoresearch au début de chaque vague. Le mainteneur l'ajuste c
 la lecture de `wiki/log.md` (feuille de route, phase 4). Objectif : le graph F1 à 5 m sur le
 fold 0, mesuré par `edgerunner.evaluate` et relevé dans `results.tsv`.
 
-**État au 2026-12-24 : une vague par session, relue par le mainteneur avant la suivante** (phase 4,
-étape 1). La phase 1 a tourné à 20 000 pas sur cinq graines : elle donne le budget, le graph F1 de
-référence et le seuil de bruit ci-dessous (jobs 11207, 11230, 11209, 11210 et 11211 de
-`results.tsv`). Les vagues 001 et 002 ont mesuré le planning du LR ([journal](wiki/log.md)). Les
-nuits en autonome attendent que `sbatch/trial.slurm` et `sbatch/check_protocol.py` soient figés.
+**État au 2026-12-23 : la boucle ne démarre pas encore.** La phase 1 a tourné à 20 000 pas sur cinq
+graines : elle donne le budget, le graph F1 de référence et le seuil de bruit ci-dessous
+(jobs 11207, 11230, 11209, 11210 et 11211 de `results.tsv`). Il reste à fixer le plafond d'heures GPU par
+nuit : d'ici là, s'arrêter et le dire, sans lancer de job.
 
 ## Direction
 
