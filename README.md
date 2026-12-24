@@ -77,6 +77,7 @@ EdgeRunner/
 │   ├── trial.slurm                   un essai : archive déballée, entraînement DDP, metrics.json
 │   ├── debug.slurm                   debug seulement : le pipeline d'un essai en quelques minutes
 │   ├── report.slurm                  rapport visuel d'un run sur 1 A40 ($DS/runs/<job_id>/report)
+│   ├── diagnose.slurm                routes manquées d'un run : masque, nœud ou arête ($DS/runs/<job_id>/diagnose)
 │   ├── check_frozen.sh                vérification des fichiers d'évaluation et des labels
 │   ├── check_protocol.py              clés de protocole d'un essai et patches de son score
 │   ├── wait_wave.sh                   attente et états finaux d'une liste de jobs
