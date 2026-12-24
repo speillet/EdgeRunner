@@ -1,5 +1,22 @@
 # Journal
 
+## 2026-12-24
+
+- Vague 004 préparée, pas encore lancée. Raison : les routes manquées sont surtout dans les zones sombres. Deux
+  augmentations sur les images d'entraînement, seules puis ensemble : des ombres simulées (`augment.shadow_p`, des
+  taches à bord doux, qui n'imitent pas la forme des ombres d'arbres) et un assombrissement plus fort (luminosité,
+  contraste, gamma). S'y ajoutent les ombres avec la meilleure perte de la vague 003, et la confirmation de cette
+  perte à la graine 43.
+- Diagnostic de la référence 11207 : [les routes manquées sont surtout des chemins que le masque ne voit
+  pas](findings/routes-manquees.md).
+- Vague 003 lancée, six essais de 20 000 pas à la graine 42, au commit 7cd244b, contre le témoin 11207. Raison : la
+  topologie est presque juste (F1 de 0,949) mais le masque de route n'a que 0,546 de rappel, et sa perte pèse 3 à
+  4 fois moins que celle de la topologie. Dice des routes (11665), LR de l'encodeur × 3 (11666), les deux (11667),
+  carrefours × 4 (11668), Dice et carrefours (11669), perte masque × 5 (11672). Ce dernier dira si un gain de Dice
+  vient de sa forme ou de son poids. Le job 11670, même essai que 11672, est tombé sur un GPU en panne
+  (DEL2212S026, comme 11208). Scores à relever. Un gain ne comptera que si l'AP route monte aussi : relever les
+  probabilités sans mieux classer les pixels revient à baisser le seuil, ce que le protocole exclut.
+
 ## 2026-12-23
 
 - Vague 002 relevée, contre le témoin 11207 (0,8159), seuil de 0,0035. [Montée seule](experiments/002-1-montee-seule.md)

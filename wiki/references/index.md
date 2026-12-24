@@ -11,3 +11,4 @@
 - [Vague 001, Adam sans weight decay, job 11234](11234.json)
 - [Vague 002, montée seule, job 11292](11292.json)
 - [Vague 002, cosinus seul, job 11293](11293.json)
+- [Causes des routes manquées de la référence, job 11207](diagnostic-11207.json)
