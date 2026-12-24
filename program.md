@@ -4,10 +4,11 @@ Lu par la skill autoresearch au début de chaque vague. Le mainteneur l'ajuste c
 la lecture de `wiki/log.md` (feuille de route, phase 4). Objectif : le graph F1 à 5 m sur le
 fold 0, mesuré par `edgerunner.evaluate` et relevé dans `results.tsv`.
 
-**État au 2026-12-23 : la boucle ne démarre pas encore.** La phase 1 a tourné à 20 000 pas sur cinq
-graines : elle donne le budget, le graph F1 de référence et le seuil de bruit ci-dessous
-(jobs 11207, 11230, 11209, 11210 et 11211 de `results.tsv`). Il reste à fixer le plafond d'heures GPU par
-nuit : d'ici là, s'arrêter et le dire, sans lancer de job.
+**État au 2026-12-24 : une vague par session, relue par le mainteneur avant la suivante** (phase 4,
+étape 1). La phase 1 a tourné à 20 000 pas sur cinq graines : elle donne le budget, le graph F1 de
+référence et le seuil de bruit ci-dessous (jobs 11207, 11230, 11209, 11210 et 11211 de
+`results.tsv`). Les vagues 001 et 002 ont mesuré le planning du LR ([journal](wiki/log.md)). Les
+nuits en autonome attendent que `sbatch/trial.slurm` et `sbatch/check_protocol.py` soient figés.
 
 ## Direction
 
@@ -30,8 +31,9 @@ une voisine.
    - moyenne exponentielle des poids (`ema_decay`, par exemple 0,999) ;
    - `BASE_LR` et `ENCODER_LR_FACTOR`.
 
-   Au budget court, un planning se termine plus tôt qu'en entraînement complet : un gain de
-   planning est à confirmer en entraînement complet avant d'être tenu pour acquis.
+   Les vagues 001 et 002 ont mesuré le planning à 20 000 pas : le cosinus porte l'essentiel du
+   gain, et la montée n'ajoute que 0,004, à retester à la graine 43
+   ([constat](wiki/findings/cosinus-20000-pas.md)).
 2. **Augmentations** (`data/augment.py`, sections `augment` et `data.flip`). L'effet de la
    couleur et du miroir reste à mesurer : au pilote, les graphes étaient encore vides
    ([technique couleur-miroir](wiki/techniques/couleur-miroir.md)). Autres pistes : force des
@@ -76,7 +78,7 @@ une voisine.
 ### À retester
 
 Les pistes du [pilote SAM-Road++](wiki/experiments/pilote-samroadpp.md), mesurées sur RTX A2000
-en batch de 1 et en patches de 256 px, sont à confirmer au budget court du cluster :
+en batch de 1 et en patches de 256 px, sont à confirmer sur le cluster, à 20 000 pas :
 
 - les deux ajouts de SAM-Road++, activés ou non ensemble : aucun gain sur le pilote ;
 - le déplacement des nœuds activé seulement après la montée du LR. Au début de l'entraînement,
@@ -137,6 +139,8 @@ cinq graines.
 
 **Confirmer un gain.** Un essai au-dessus du seuil à la graine 42 est relancé à la graine 43, avec un
 témoin à la même graine. Il n'est fusionné que si l'écart est de même signe et dépasse aussi le seuil.
+La skill autoresearch en fait une vague de confirmation, la suivante, qui ne compte que les
+candidats et leur témoin.
 
 **Quand le recalculer.** Le seuil vaut pour ce budget et cette config. Le mesurer à nouveau si `steps`,
 le protocole ou le matériel change.

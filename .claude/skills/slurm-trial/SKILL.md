@@ -37,7 +37,8 @@ Avant la première soumission d'une session, depuis le checkout de référence d
 
    `<base>` est le commit de référence de la vague, `.worktrees/ar-<NNN>-<k>` le worktree propre
    de l'essai. Pour le témoin, `<commit>` est `<base>` et la config `configs/train.yaml`, celle
-   de la base.
+   de la base ; dans une vague de confirmation, le témoin a son worktree, dont le commit ne
+   change que `seed` (skill autoresearch, étape 3).
 
    `<slug>` nomme ce que l'essai change et donne son nom au job : `007-2-cldice` à la graine 42
    devient `42-cldice`. `squeue` n'affiche que 8 caractères : choisir un slug court, sans accent,
