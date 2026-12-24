@@ -51,16 +51,20 @@ une voisine.
 
 - **Les chemins de `frozen.txt`.** `check_frozen.sh` refuse tout essai qui les modifie.
 - **Les clés de protocole dans la config d'un essai.** `configs/train.yaml` peut écraser des clés
-  de `configs/data.yaml`, et aucun contrôle ne l'empêche : `check_frozen.sh` ne voit que les
-  fichiers. Un essai ne change jamais :
+  de `configs/data.yaml`, ce que `check_frozen.sh` ne voit pas : `sbatch/check_protocol.py` les
+  compare à celles de la base, et le job d'essai échoue avant l'entraînement si l'une d'elles
+  change. Un essai ne change jamais :
   - `gsd` et `patch_size` : le score porterait sur d'autres patches ;
   - `data.train_folds` : entraîner sur le fold 0, c'est apprendre la validation ;
+  - `data.val_folds` : la validation de l'entraînement ne lit jamais `test` ni `ext_test` ;
   - `data.labels`, `upstream` et `neighbor_radius_m` : les cibles et le voisinage des paires
     font partie du protocole ;
   - la section `infer` (seuils, NMS) : la régler, c'est l'ajuster sur le fold qui donne le score.
 - **Les réglages qui changent le calcul par pas** : `data.batch_size`,
   `trainer.accumulate_grad_batches`, `trainer.precision`. Les essais se comparent au même nombre
-  de pas et au même coût.
+  de pas et au même coût. Le même contrôle les refuse.
+- **Les patches du score.** `validate.py` n'est pas figé, mais le job refuse un `metrics.json`
+  dont le GSD, la taille ou le nombre de patches diffère de `configs/data.yaml`.
 - **`steps` et `seed`** : ceux de la vague, identiques pour tous les essais.
 - **Le code du dépôt des auteurs de SAM-Road++**, qui n'a pas de licence : seul le papier sert de
   source.
@@ -142,5 +146,5 @@ le protocole ou le matériel change.
 | Clé | Valeur |
 | --- | --- |
 | Jobs simultanés | 3 |
-| Heures GPU par nuit | `<à fixer avec les administrateurs>` |
+| Heures GPU par nuit | 10h |
 | Vagues par session | 1, relue par le mainteneur avant la suivante (phase 4, étape 1) |
