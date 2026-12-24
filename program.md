@@ -4,10 +4,10 @@ Lu par la skill autoresearch au début de chaque vague. Le mainteneur l'ajuste c
 la lecture de `wiki/log.md` (feuille de route, phase 4). Objectif : le graph F1 à 5 m sur le
 fold 0, mesuré par `edgerunner.evaluate` et relevé dans `results.tsv`.
 
-**État au 2026-12-23 : la boucle ne démarre pas encore.** La phase 1 a tourné à 20 000 pas sur cinq
+**État au 2026-12-24 : la boucle peut démarrer.** La phase 1 a tourné à 20 000 pas sur cinq
 graines : elle donne le budget, le graph F1 de référence et le seuil de bruit ci-dessous
-(jobs 11207, 11230, 11209, 11210 et 11211 de `results.tsv`). Il reste à fixer le plafond d'heures GPU par
-nuit : d'ici là, s'arrêter et le dire, sans lancer de job.
+(jobs 11207, 11230, 11209, 11210 et 11211 de `results.tsv`). Les plafonds sont fixés en fin de
+page. Les vagues 001 et 002 sont relevées ([journal](wiki/log.md)) : la prochaine est la 003.
 
 ## Direction
 
@@ -146,5 +146,5 @@ le protocole ou le matériel change.
 | Clé | Valeur |
 | --- | --- |
 | Jobs simultanés | 3 |
-| Heures GPU par nuit | 10h |
+| Heures GPU par nuit | 120 (GPU × heures), soit deux vagues de trois essais : 9 A40 pendant 5,5 à 6,7 h chacune |
 | Vagues par session | 1, relue par le mainteneur avant la suivante (phase 4, étape 1) |
