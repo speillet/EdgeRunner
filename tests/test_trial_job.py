@@ -2,6 +2,8 @@
 
 The job unpacks the bundle into $DS/runs/<job_id>/trial, trains for the `steps` of its config,
 scores the checkpoint, and trial_results.py then collects that score as it will on the cluster.
+The copy of the reference checkout has a protocol a CPU can run on the toy tiles, and
+sbatch/check_protocol.py holds the trial to it.
 """
 
 from __future__ import annotations
@@ -14,6 +16,8 @@ import shutil
 import subprocess
 import sys
 import tarfile
+from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -22,6 +26,19 @@ from omegaconf import OmegaConf
 
 REPO = Path(__file__).resolve().parents[1]
 SAM_ROAD = REPO / "third_party" / "sam_road"
+# configs/data.yaml of the reference checkout: the toy tiles on CPU, 2 patches scored
+CPU_PROTOCOL = {
+    "patch_size": 256,  # the size of their eval windows at 0.4 m/px
+    "data.batch_size": 1,
+    "data.val_max_patches": 2,
+    "upstream.TOPO_SAMPLE_NUM": 16,
+}
+CHECKS = [  # overrides after the bundle: none on a protocol key
+    "trainer.accelerator=cpu",
+    "trainer.strategy=auto",
+    "data.num_workers=0",
+    "data.samples_per_epoch=4",
+]
 
 
 def sha256(path: Path) -> str:
@@ -40,13 +57,13 @@ def archive(path: Path, root: Path, prefix: str, members: list[Path]) -> str:
     return sha256(path)
 
 
-def make_bundle(bundle: Path, config: Path, commit: str) -> None:
-    """The files of sbatch/trial_snapshot.py prepare, from the working tree instead of a commit."""
+def make_bundle(bundle: Path, config: Path, commit: str, tree: Path) -> None:
+    """The files of sbatch/trial_snapshot.py prepare, from `tree` instead of a commit."""
     bundle.mkdir()
     sam = SAM_ROAD / "sam"
     archives = {
         "edgerunner.tar": archive(
-            bundle / "edgerunner.tar", REPO, "", [REPO / "src", REPO / "configs"]
+            bundle / "edgerunner.tar", tree, "", [tree / "src", tree / "configs"]
         ),
         "sam_road.tar": archive(
             bundle / "sam_road.tar",
@@ -75,12 +92,56 @@ def executable(path: Path, text: str) -> None:
     path.chmod(0o755)
 
 
-@pytest.mark.slow
-@pytest.mark.integration
-@pytest.mark.skipif(shutil.which("rsync") is None, reason="stage_data.sh copies with rsync")
-def test_trial_job_trains_scores_and_is_collected(toy: Path, tmp_path: Path) -> None:
-    from sbatch.trial_results import collect, record
+def reference_checkout(code: Path) -> None:
+    """The copy of the reference checkout that submit.sh makes, with the CPU protocol."""
+    for name in ("sbatch", "src", "configs"):
+        shutil.copytree(REPO / name, code / name, ignore=shutil.ignore_patterns("__pycache__"))
+    data = OmegaConf.load(REPO / "configs" / "data.yaml")
+    for key, value in CPU_PROTOCOL.items():
+        OmegaConf.update(data, key, value)
+    OmegaConf.save(data, code / "configs" / "data.yaml")
+    train = OmegaConf.load(REPO / "configs" / "train.yaml")
+    train.trainer.precision = "32-true"
+    OmegaConf.save(train, code / "configs" / "train.yaml")
 
+
+@dataclass
+class Cluster:
+    """A fake store and node, with the reference checkout in `code`."""
+
+    tmp: Path
+    store: Path
+    code: Path
+    env: dict[str, str]
+
+    def bundle(
+        self, name: str, settings: Mapping[str, object] = {}, tree: Path | None = None
+    ) -> Path:
+        """A trial: the reference's configs/train.yaml with `settings` (dotted keys)."""
+        config = OmegaConf.load(self.code / "configs" / "train.yaml")
+        for key, value in {"steps": 2, "seed": 7, "val_every": None, **settings}.items():
+            OmegaConf.update(config, key, value)
+        path = self.tmp / f"{name}.yaml"
+        OmegaConf.save(config, path)
+        make_bundle(self.tmp / name, path, "c" * 40, tree or self.code)
+        return self.tmp / name
+
+    def run(self, bundle: Path, *overrides: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["bash", str(self.code / "sbatch" / "trial.slurm"), str(bundle), *CHECKS, *overrides],
+            env=self.env,
+            cwd=self.tmp,
+            capture_output=True,
+            text=True,
+        )
+
+    @property
+    def runs(self) -> Path:
+        return self.store / "runs" / self.env["SLURM_JOB_ID"]
+
+
+@pytest.fixture
+def cluster(toy: Path, tmp_path: Path) -> Cluster:
     store, nvme, code = tmp_path / "store", tmp_path / "nvme", tmp_path / "code"
     for name in ("index", "cog"):
         shutil.copytree(toy / name, store / name)
@@ -88,7 +149,7 @@ def test_trial_job_trains_scores_and_is_collected(toy: Path, tmp_path: Path) -> 
     (store / "checkpoints").mkdir()
     stub = {"image_encoder.pos_embed": torch.zeros(1, 64, 64, 768)}
     torch.save(stub, store / "checkpoints" / "sam_vit_b_01ec64.pth")
-    shutil.copytree(REPO / "sbatch", code / "sbatch", ignore=shutil.ignore_patterns("__pycache__"))
+    reference_checkout(code)
     conda = tmp_path / "env"
     executable(conda / "bin" / "python", f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
     shutil.copyfile(REPO / "sbatch/requirements.txt", conda / "edgerunner-requirements.txt")
@@ -96,15 +157,6 @@ def test_trial_job_trains_scores_and_is_collected(toy: Path, tmp_path: Path) -> 
         tmp_path / "bin" / "srun",
         '#!/bin/bash\nwhile [[ "$1" == --* ]]; do shift; done\nexec "$@"\n',
     )
-
-    config = OmegaConf.load(REPO / "configs" / "train.yaml")
-    config.steps, config.seed, config.val_every = 2, 7, None
-    trial = tmp_path / "trial.yaml"
-    OmegaConf.save(config, trial)
-    commit = "c" * 40
-    make_bundle(tmp_path / "bundle", trial, commit)
-
-    job = str(os.getpid())
     env = {
         k: v
         for k, v in os.environ.items()
@@ -114,7 +166,7 @@ def test_trial_job_trains_scores_and_is_collected(toy: Path, tmp_path: Path) -> 
         PATH=f"{tmp_path / 'bin'}:{env['PATH']}",
         BDTOPO_REGIONS="toy",
         SLURM_SUBMIT_DIR=str(code),
-        SLURM_JOB_ID=job,
+        SLURM_JOB_ID=str(os.getpid()),
         SLURM_JOB_NAME="trial",
         SLURM_JOB_NODELIST="node",
         SLURM_JOB_NUM_NODES="1",
@@ -124,41 +176,81 @@ def test_trial_job_trains_scores_and_is_collected(toy: Path, tmp_path: Path) -> 
         CONDA_ENV=str(conda),
         NVME=str(nvme),
     )
-    checks = [  # a CPU run on the toy tiles: 256 px patches, the size of their eval windows
-        "trainer.accelerator=cpu",
-        "trainer.precision=32-true",
-        "trainer.strategy=auto",
-        "patch_size=256",
-        "data.batch_size=1",
-        "data.num_workers=0",
-        "data.samples_per_epoch=4",
-        "upstream.TOPO_SAMPLE_NUM=16",
-    ]
-    result = subprocess.run(
-        ["bash", str(code / "sbatch" / "trial.slurm"), str(tmp_path / "bundle"), *checks],
-        env=env,
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-    )
-    assert result.returncode == 0, result.stdout[-3000:] + result.stderr[-3000:]
+    return Cluster(tmp_path, store, code, env)
 
-    run = store / "runs" / job
+
+rsync = pytest.mark.skipif(shutil.which("rsync") is None, reason="stage_data.sh copies with rsync")
+
+
+@pytest.mark.slow
+@pytest.mark.integration
+@rsync
+def test_trial_job_trains_scores_and_is_collected(cluster: Cluster) -> None:
+    from sbatch.trial_results import collect, record
+
+    bundle = cluster.bundle("trial")
+    result = cluster.run(bundle)
+    assert result.returncode == 0, result.stdout[-3000:] + result.stderr[-3000:]
+    assert "keeps the evaluation protocol" in result.stdout
+
+    run, job = cluster.runs, cluster.env["SLURM_JOB_ID"]
     assert (run / "trial" / "manifest.json").is_file() and (run / "last.ckpt").is_file()
     assert (run / "trial" / "src" / "third_party" / "sam_road" / "model.py").is_file()
     metrics = json.loads((run / "metrics.json").read_text())
-    assert (metrics["commit"], metrics["steps"], metrics["seed"]) == (commit, 2, 7)
-    assert metrics["config_sha256"] == sha256(trial) and metrics["patch_size"] == 256
+    assert (metrics["commit"], metrics["steps"], metrics["seed"]) == ("c" * 40, 2, 7)
+    assert metrics["config_sha256"] == sha256(bundle / "train.yaml")
+    assert (metrics["patch_size"], metrics["patches"]) == (256, 2)
 
-    registry, wave = tmp_path / "results.tsv", tmp_path / "wave.tsv"
-    record(registry, job, tmp_path / "bundle" / "manifest.json", 2)
+    registry, wave = cluster.tmp / "results.tsv", cluster.tmp / "wave.tsv"
+    record(registry, job, bundle / "manifest.json", 2)
     wave.write_text(f"job_id\tstate\texit_code\n{job}\tCOMPLETED\t0:0\n")
-    collect(registry, wave, store / "runs")
+    collect(registry, wave, cluster.store / "runs")
     (row,) = registry.read_text().splitlines()[1:]
     job_id, recorded, _, steps, status, _, score = row.split("\t")
-    assert (job_id, recorded, steps, status) == (job, commit, "2", "COMPLETED")
+    assert (job_id, recorded, steps, status) == (job, "c" * 40, "2", "COMPLETED")
     f1 = metrics["graph_f1"]
     assert score == ("NA" if f1 is None else str(f1))  # as trial_results.py writes it
+
+
+@pytest.mark.integration
+@rsync
+@pytest.mark.parametrize(
+    ("settings", "overrides", "refused"),
+    [
+        ({"infer.road_threshold": 0.3}, [], "infer.road_threshold is 0.3 in the trial"),
+        ({"data.train_folds": ["0", "1"]}, [], "data.train_folds is"),
+        ({}, ["patch_size=512"], "patch_size is 512 in the trial, 256 in the base"),
+    ],
+)
+def test_trial_job_refuses_a_protocol_key_before_training(
+    cluster: Cluster, settings: dict[str, object], overrides: list[str], refused: str
+) -> None:
+    result = cluster.run(cluster.bundle("trial", settings), *overrides)
+    assert result.returncode != 0
+    assert f"protocol: {refused}" in result.stderr, result.stdout[-3000:] + result.stderr[-3000:]
+    assert not (cluster.runs / "config.yaml").exists()  # no training started
+    assert not (cluster.runs / "metrics.json").exists()
+
+
+@pytest.mark.slow
+@pytest.mark.integration
+@rsync
+def test_trial_job_rejects_a_score_on_other_patches(cluster: Cluster) -> None:
+    """A trial's own validate.py scores one patch instead of data.val_max_patches."""
+    tree = cluster.tmp / "trial_tree"
+    shutil.copytree(cluster.code, tree)
+    validate = tree / "src" / "edgerunner" / "validate.py"
+    text = validate.read_text()
+    assert text.count("max_patches=args.max_patches,") == 1
+    validate.write_text(text.replace("max_patches=args.max_patches,", "max_patches=1,"))
+
+    result = cluster.run(cluster.bundle("trial", tree=tree))
+    assert result.returncode != 0
+    assert "protocol: patches is 1 in the score, 2 in data.val_max_patches" in result.stderr, (
+        result.stdout[-3000:] + result.stderr[-3000:]
+    )
+    assert (cluster.runs / "metrics.rejected.json").is_file()
+    assert not (cluster.runs / "metrics.json").exists()  # nothing for trial_results.py to collect
 
 
 def test_trial_job_needs_a_bundle() -> None:

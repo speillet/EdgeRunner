@@ -78,6 +78,7 @@ EdgeRunner/
 │   ├── debug.slurm                   debug seulement : le pipeline d'un essai en quelques minutes
 │   ├── report.slurm                  rapport visuel d'un run sur 1 A40 ($DS/runs/<job_id>/report)
 │   ├── check_frozen.sh                vérification des fichiers d'évaluation et des labels
+│   ├── check_protocol.py              clés de protocole d'un essai et patches de son score
 │   ├── wait_wave.sh                   attente et états finaux d'une liste de jobs
 │   ├── trial_snapshot.py              archive d'un commit, de ses sous-modules et de sa config
 │   ├── trial_results.py               reprise des jobs et collecte des scores vérifiés
@@ -109,7 +110,12 @@ index et des patches de validation. `index_matches_reference` dit si les index s
 référence, dont les empreintes sont dans `configs/index.sha256` (`null` sans ce fichier).
 
 Depuis le checkout de référence, `sbatch/check_frozen.sh <essai> <base>` compare les deux commits
-aux chemins déclarés dans `frozen.txt`.
+aux chemins déclarés dans `frozen.txt`. La config d'un essai peut aussi écraser des clés de
+`configs/data.yaml`, ce que ce script ne voit pas : `sbatch/check_protocol.py config <config>`
+compare ses clés de protocole (`gsd`, `patch_size`, folds, labels, `infer`, réglages du calcul
+par pas) à celles du checkout de référence. `sbatch/trial.slurm` le lance avant l'entraînement,
+puis contrôle les patches du `metrics.json` produit (`check_protocol.py metrics`) : un score sur
+d'autres patches devient `metrics.rejected.json` et le job échoue.
 
 ### Entraîner et scorer SAM-Road++
 
@@ -517,7 +523,8 @@ Le script s'arrête avec la marche à suivre s'il manque `claude`, l'env conda d
   `dontAsk`, un appel toutes les 15 min.
 
   ```bash
-  AUTORESEARCH_UNTIL=07:00 bash sbatch/claude.sh loop   # arrêt : touch logs/autoresearch.stop
+  AUTORESEARCH_HOURS=10 bash sbatch/claude.sh loop      # ou AUTORESEARCH_UNTIL=07:00
+  touch logs/autoresearch.stop                          # arrêt entre deux appels
   ```
 
   - Avant la première nuit, lancer `bash sbatch/claude.sh` une fois en interactif et accepter
@@ -527,8 +534,14 @@ Le script s'arrête avec la marche à suivre s'il manque `claude`, l'env conda d
     boucle, la fenêtre tmux reste ouverte avec son code de sortie, jusqu'à `Entrée`.
   - Chaque appel lance une vague ou reprend celle en cours : l'état vit dans git, dans
     `results.tsv` et dans Slurm. Un appel peut donc se terminer pendant que ses jobs tournent.
-  - Après `AUTORESEARCH_UNTIL`, le script ne lance plus de vague. Il relève la vague en cours,
-    puis s'arrête.
+  - **Fin de nuit :** `AUTORESEARCH_HOURS` la fixe à partir du lancement, `AUTORESEARCH_UNTIL` à
+    une heure donnée ; avec les deux, la plus proche compte.
+  - **Pas de vague qui déborde :** une vague ne démarre que si elle peut finir avant cette heure,
+    d'après sa durée attendue, `AUTORESEARCH_WAVE_HOURS`. Par défaut 5,5 h : environ 4,6 h
+    d'entraînement à 20 000 pas et 0,83 s par pas, plus le démarrage, les validations et le score
+    final. Le journal donne l'heure de la dernière vague possible.
+  - **Fin de boucle :** passé cette heure, le script relève la vague en cours, puis s'arrête. Des
+    jobs restés en file d'attente peuvent encore la retarder.
   - `AUTORESEARCH_MAX_CALLS` (48 par défaut) borne le nombre d'appels, et
     `AUTORESEARCH_BUDGET_USD` (5 par défaut) le coût de chacun.
   - Le journal `logs/autoresearch_<date>.log` donne, pour chaque appel, son résultat, son coût
@@ -539,7 +552,7 @@ Le script s'arrête avec la marche à suivre s'il manque `claude`, l'env conda d
 Les règles `deny` de `.claude/settings.json` sont relatives à la racine du dépôt : elles ne
 couvrent pas les copies des fichiers figés dans `.worktrees/`. La garde des essais reste
 `check_frozen.sh`, que `trial_snapshot.py prepare` lance avant toute archive, puis la skill
-avant toute fusion.
+avant toute fusion, et `check_protocol.py`, que le job d'essai lance sur la config et sur le score.
 
 Les pièges déjà rencontrés sur ce cluster sont décrits dans l'ancienne feuille de route
 (§6 Pièges connus, §7 Journal).
