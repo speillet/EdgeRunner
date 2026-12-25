@@ -3,7 +3,7 @@ type: Finding
 title: "Les routes manquées sont surtout des chemins que le masque ne voit pas"
 description: "Sur la référence 11207, le masque explique 85 % des longueurs manquées ; chemins et routes empierrées en font 72 %."
 tags: [diagnostic, rappel, masque, chemins, samroadpp, a40]
-generated: {by: anthropic/claude-code, at: "2026-12-24T20:47:41+01:00"}
+generated: {by: anthropic/claude-code, at: "2026-12-25T02:35:03+01:00"}
 sources:
   - id: diagnostic
     title: "diagnose.json du job 11207 (edgerunner.diagnose)"
@@ -36,8 +36,10 @@ chaque longueur de BD TOPO manquée, sur les 1 000 patches du score. [^diagnosti
 
 - Chemins et routes empierrées : un tiers du réseau, 72 % des longueurs manquées.
 - Zones sombres (niveau de gris de 40 à 80) : 39 à 49 % de routes retrouvées, contre 89 % au-dessus de 130.
-- Pixels manqués par le masque : 39 % ont une probabilité sous 0,05, et 21 % entre 0,3 et 0,5. Une perte qui
-  relève les hésitations ne peut donc rendre qu'environ 5 points de rappel.
+- Pixels manqués par le masque : 39 % ont une probabilité sous 0,05, et 21 % entre 0,3 et 0,5. J'en
+  déduisais au plus 5 points de rappel à gagner par la perte : la vague 003 le contredit, Dice en gagne 7. Une
+  probabilité proche de 0 ne prouve donc pas que la route est invisible.
+  [La perte des masques est sous-pondérée](perte-masques.md)
 
 # Base
 

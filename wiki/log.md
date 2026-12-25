@@ -1,5 +1,19 @@
 # Journal
 
+## 2026-12-25
+
+- Vague 004 arrêtée, à lancer sur le budget de la nuit du 25 au 26. Six essais au commit 49e2ce5 : perte des masques × 5
+  et Dice à la graine 43 (contre 11230), les deux ensemble, perte des masques × 20, ombres simulées seules, ombres avec
+  la perte des masques × 5 (à la graine 42, contre 11207). L'assombrissement, seul ou avec les ombres, attend la suivante.
+- Critère révisé après coup, à relire : l'AP route devait monter pour qu'un gain compte. Dice la fait baisser en rendant
+  les probabilités presque binaires, alors que son masque est plus précis à rappel égal. La vague 004 jugera donc une
+  perte sur cette précision, ajoutée à `edgerunner.diagnose` (jobs 11673 à 11675).
+- Vague 003 relevée, contre le témoin 11207 (0,8159). [Dice](experiments/003-1-dice.md) : 0,8544, soit +0,0385, meilleur
+  écart. [Perte des masques × 5](experiments/003-6-masque-5.md) : +0,0281. [Dice et carrefours](experiments/003-5-dice-carrefours.md) : +0,0356.
+  [Dice et LR de l'encodeur × 3](experiments/003-3-dice-encodeur.md) : +0,0248. Carrefours × 4 : +0,0004, sous le bruit.
+  [LR de l'encodeur × 3](experiments/003-2-encodeur.md) : −0,0390. [La perte des masques est sous-pondérée](findings/perte-masques.md).
+  Décision : ne rien fusionner avant la graine 43, abandonner le LR de l'encodeur plus fort et le poids des carrefours.
+
 ## 2026-12-24
 
 - Vague 004 préparée, pas encore lancée. Raison : les routes manquées sont surtout dans les zones sombres. Deux
