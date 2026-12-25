@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -24,8 +25,12 @@ def cluster(tmp_path: Path) -> dict[str, str]:
     """A reference checkout, its conda env, the store and the login node's tools, all fake."""
     repo = tmp_path / "repo"
     (repo / "sbatch").mkdir(parents=True)
-    for name in ("claude.sh", "requirements.txt"):
+    for name in ("claude.sh", "requirements.txt", "check_rules.py"):
         shutil.copy(REPO / "sbatch" / name, repo / "sbatch" / name)
+    (repo / ".claude" / "skills" / "demo").mkdir(parents=True)
+    (repo / ".claude" / "skills" / "demo" / "SKILL.md").write_text("```bash\nscancel <id>\n```\n")
+    rules = {"permissions": {"allow": ["Bash(scancel *)"]}}
+    (repo / ".claude" / "settings.json").write_text(json.dumps(rules))
     (repo / "sbatch" / "autoresearch_loop.sh").write_text(RECORD)
     (repo / "third_party" / "sam_road" / "sam" / "segment_anything").mkdir(parents=True)
     (repo / "third_party" / "sam_road" / "model.py").touch()
@@ -121,6 +126,15 @@ def test_the_loop_needs_program_md_before_tmux(cluster: dict[str, str]) -> None:
     result = launch(cluster, "loop")
     assert result.returncode == 1 and "program.md missing" in result.stderr
     assert calls(cluster) == {}
+
+
+def test_the_loop_needs_a_rule_for_each_command_of_the_skills(cluster: dict[str, str]) -> None:
+    repo = Path(cluster["DS"]).parent / "repo"
+    (repo / ".claude" / "settings.json").write_text(json.dumps({"permissions": {"allow": []}}))
+    result = launch(cluster, "loop")
+    assert result.returncode == 1 and "Bash(scancel *)" in result.stderr
+    assert "dontAsk would deny" in result.stderr and calls(cluster) == {}
+    assert launch(cluster).returncode == 0  # interactive: Claude Code asks
 
 
 def test_claude_must_be_installed(cluster: dict[str, str]) -> None:
