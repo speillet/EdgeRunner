@@ -13,7 +13,9 @@ centreline pixel gets one state:
 
 diagnose.json counts these states in all, by BD TOPO nature and by local brightness, and gives the
 highest road probability within 5 m of the `mask` pixels: near the threshold, the mask hesitates;
-near 0, it does not see the road. The thresholds are read, never tuned here (program.md).
+near 0, it does not see the road. `road_precision_at_recall` follows the road pixels along their
+precision-recall curve, to tell a better mask from one that only moved along the same curve.
+The thresholds are read, never tuned here (program.md).
 """
 
 from __future__ import annotations
@@ -31,12 +33,14 @@ import shapely
 from omegaconf import OmegaConf
 from torch.utils.data import DataLoader
 
+from . import metrics
 from .data.dataset import EvalPatches, IGNSamRoadDataset, collate_eval
 from .data.roads import _dataset, _wkb
 from .evaluate import DATA_CONFIG, FOLD, TOLERANCE_M, _graph_mask
 
 STATES = ("found", "mask", "node", "edge")
 PROBABILITY_BINS = (0.0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5)
+RECALLS = (0.3, 0.4, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8)  # of the road pixels
 BRIGHTNESS_BINS = (0, 40, 60, 80, 100, 130, 256)  # mean grey level within 5 m, 0-255
 
 
@@ -104,6 +108,21 @@ def nature_raster(vector_uri: str, tf: Any, size: int, names: dict[str, int]) ->
     return out
 
 
+def precision_at_recall(hist: np.ndarray, recalls: tuple[float, ...]) -> dict[str, float | None]:
+    """Precision at the highest threshold that reaches each recall; None where the recall is
+    already exceeded at the top threshold, so that the curve has no point there."""
+    curve = metrics.pr_curve(hist)
+    precision = cast(np.ndarray, curve["precision"])
+    recall = cast(np.ndarray, curve["recall"])  # decreasing with the threshold
+    out: dict[str, float | None] = {}
+    for r in recalls:
+        reached = np.flatnonzero(recall >= r)
+        k = int(reached[-1]) if len(reached) else -1
+        known = 0 <= k < len(recall) - 1 or (k >= 0 and recall[k] == r)
+        out[str(r)] = round(float(precision[k]), 4) if known else None
+    return out
+
+
 def _shares(counts: np.ndarray) -> dict[str, Any]:
     total = int(counts.sum())
     shares = {
@@ -141,6 +160,7 @@ def diagnose(
     by_nature: dict[int, np.ndarray] = defaultdict(lambda: np.zeros(len(STATES), np.int64))
     by_light = np.zeros((len(BRIGHTNESS_BINS) - 1, len(STATES)), np.int64)
     peaks = np.zeros(len(PROBABILITY_BINS) - 1, np.int64)
+    hist = np.zeros((2, metrics.BINS), np.int64)
     names: dict[str, int] = {}
     vector_uri = f"{data_root}/bdtopo/troncon"
     loader = DataLoader(
@@ -155,6 +175,8 @@ def diagnose(
         for batch, (extra,) in loader:
             (pred,) = predict(batch["rgb"])
             patches += 1
+            pixels = batch["pixel_valid"][0].numpy()
+            hist += metrics.histograms(pred.road[pixels], batch["road_mask"][0].numpy()[pixels])
             line = (extra["centreline"] > 0) & batch["pixel_valid"][0].numpy()
             if not line.any():
                 continue
@@ -191,6 +213,8 @@ def diagnose(
         "patches": patches,
         "tolerance_m": TOLERANCE_M,
         "road_threshold": params.road_threshold,
+        "road_ap": metrics.average_precision(hist),
+        "road_precision_at_recall": precision_at_recall(hist, RECALLS),
         "all": _shares(total),
         "by_nature": {label[k]: _shares(v) for k, v in ranked},
         "by_brightness": {n: _shares(v) for n, v in zip(light_names, by_light, strict=True)},
