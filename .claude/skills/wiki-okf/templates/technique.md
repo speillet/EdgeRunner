@@ -27,6 +27,6 @@ x-ar-confidence: low
 
 # À tester ensuite
 
-<Autre graine, autre réglage, ou entraînement complet.>
+<Autre graine, autre réglage ou autre budget.>
 
 [^measurements]: [metrics.json du job <job_id>](../references/<job_id>.json)

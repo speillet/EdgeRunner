@@ -27,6 +27,9 @@ une page par concept, courte, en français, avec un en-tête YAML. Les gabarits 
 3. Écarter une hypothèse dont la technique est en `status: deprecated`, sauf raison nouvelle
    écrite dans l'hypothèse. Suivre `superseded_by` vers la technique qui la remplace.
 4. Prendre un constat en `x-ar-confidence: low` pour une piste, pas pour un acquis.
+5. Lire les entrées de `log.md` depuis la dernière vague de confirmation : un candidat qui y est
+   noté « à confirmer à la graine 43 » passe avant toute nouvelle hypothèse (skill
+   autoresearch, étape 2).
 
 ## Écrire après une vague
 
@@ -48,14 +51,16 @@ Après `trial_results.py collect`, dans cet ordre :
 5. Index et journal : ajouter chaque nouvelle page à l'`index.md` de son dossier
    (`- [Titre](fichier.md)`). Puis ajouter en tête de `log.md`, sous `## AAAA-MM-JJ` (date la
    plus récente en premier), une ligne par vague : essais, meilleur écart au témoin, décision.
+   La décision nomme les candidats à confirmer à la graine 43, ou l'issue de leur confirmation.
    Une vague invalide (témoin hors du seuil de bruit) n'a qu'une ligne de journal.
 6. Contrôler (section suivante), puis commiter le wiki avec `results.tsv`.
 
 Confiance (`x-ar-confidence`) :
 
 - `low` : un seul essai, une seule graine, ou un écart sous le seuil de bruit de `program.md` ;
-- `medium` : effet de même signe sur au moins deux graines au budget court, au-delà du seuil ;
-- `high` : effet confirmé en entraînement complet.
+- `medium` : effet de même signe, au-delà du seuil, aux graines 42 et 43 : un gain confirmé ;
+- `high` : effet de même signe, au-delà du seuil, sur au moins trois graines (par exemple la
+  mesure hebdomadaire de la branche de recherche, feuille de route, phase 4, étape 5).
 
 Règles d'écriture :
 
