@@ -7,10 +7,12 @@
 #   AUTORESEARCH_UNTIL=07:00 bash sbatch/claude.sh loop
 # Run it again to reattach to a session (detach: Ctrl-b d). It first checks what the skills use:
 # claude in PATH (installed by hand), the conda env of sbatch/setup_env.sh built from this
-# checkout's requirements.txt, the sam_road submodules, Slurm and the store. The env then goes
-# first in PATH, as `conda activate` would: `python` is its Python 3.12, the one the allow rules
-# of .claude/settings.json name. First run: interactive, to log in and to accept the trust dialog
-# of this folder, without which claude -p (the loop) ignores the project's allow rules.
+# checkout's requirements.txt, the sam_road submodules, Slurm and the store; for the loop in
+# dontAsk mode, that the allow rules cover the commands of the skills (sbatch/check_rules.py).
+# The env then goes first in PATH, as `conda activate` would: `python` is its Python 3.12, the
+# one the allow rules of .claude/settings.json name. First run: interactive, to log in and to
+# accept the trust dialog of this folder, without which claude -p (the loop) ignores the
+# project's allow rules.
 # Env (or .env): DS and CONDA_ENV as in sbatch/common.sh, WAIT_WAVE_TIMEOUT_SECONDS (540), the
 # AUTORESEARCH_* settings of the loop and the proxy variables, all passed into the tmux session.
 set -euo pipefail
@@ -45,6 +47,10 @@ done
 [ -d "$DS/cog" ] || die "no $DS/cog: set DS (environment or .env)"
 if [ "$mode" = loop ] && [ ! -f program.md ]; then
   die "program.md missing: write it from .claude/skills/autoresearch/program.template.md"
+fi
+if [ "$mode" = loop ] && [ "${AUTORESEARCH_PERMISSION_MODE:-dontAsk}" = dontAsk ]; then
+  "$CONDA_ENV/bin/python" sbatch/check_rules.py >/dev/null ||
+    die "missing allow rules, listed above: dontAsk would deny these commands of the skills"
 fi
 
 if [ -z "${TMUX:-}" ]; then  # warnings once, outside the session

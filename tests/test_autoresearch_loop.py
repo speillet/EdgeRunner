@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -13,6 +14,8 @@ import pytest
 REPO = Path(__file__).resolve().parents[1]
 HEADER = "job_id\tcommit\tconfig_sha256\tsteps\tstatus\texit_code\tgraph_f1\n"
 SUBMITTED = f"4242\t{'c' * 40}\t{'d' * 64}\t2000\tsubmitted\tNA\tNA\n"
+SKILL = "```bash\npython sbatch/trial_results.py pending\n```\n"  # a skill and its rule
+RULES = {"permissions": {"allow": ["Bash(python sbatch/trial_results.py *)"]}}
 FAKE_CLAUDE = r"""#!/bin/bash
 # records its arguments and the wait timeout it inherits, then does what CLAUDE_DOES says
 n=$(( $(ls "$CALLS" | wc -l) + 1 ))
@@ -34,11 +37,15 @@ esac
 
 @pytest.fixture
 def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A reference checkout reduced to the loop, trial_results.py, program.md and results.tsv."""
+    """A reference checkout reduced to the loop, trial_results.py, check_rules.py, a skill and its
+    allow rule, program.md and results.tsv."""
     repo = tmp_path / "repo"
     (repo / "sbatch").mkdir(parents=True)
-    for name in ("autoresearch_loop.sh", "trial_results.py"):
+    for name in ("autoresearch_loop.sh", "trial_results.py", "check_rules.py"):
         shutil.copy(REPO / "sbatch" / name, repo / "sbatch" / name)
+    (repo / ".claude" / "skills" / "demo").mkdir(parents=True)
+    (repo / ".claude" / "skills" / "demo" / "SKILL.md").write_text(SKILL)
+    (repo / ".claude" / "settings.json").write_text(json.dumps(RULES))
     (repo / "program.md").write_text("# Programme\n")
     (repo / "results.tsv").write_text(HEADER)
     bin_dir = tmp_path / "bin"
@@ -188,6 +195,18 @@ def test_three_failed_calls_in_a_row_stop_the_loop(checkout: Path) -> None:
     result = loop(checkout, CLAUDE_DOES="fail")
     assert result.returncode == 1 and len(calls(checkout)) == 3
     assert "3 failed calls in a row" in result.stderr
+
+
+def test_refuses_to_start_when_a_command_of_the_skills_has_no_rule(checkout: Path) -> None:
+    skill = checkout / ".claude" / "skills" / "demo" / "SKILL.md"
+    skill.write_text(SKILL.replace("```\n", "python sbatch/new.py run\n```\n"))
+    refused = loop(checkout)
+    assert refused.returncode == 1 and "missing allow rules" in refused.stderr
+    assert "Bash(python sbatch/new.py *)" in refused.stderr
+    assert calls(checkout) == []
+    # outside dontAsk, a missing rule asks instead of denying: no check
+    asked = loop(checkout, AUTORESEARCH_PERMISSION_MODE="acceptEdits", AUTORESEARCH_MAX_CALLS="1")
+    assert asked.returncode == 0 and len(calls(checkout)) == 1
 
 
 def test_refuses_to_start_without_program_or_with_bypass(checkout: Path) -> None:

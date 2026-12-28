@@ -78,6 +78,7 @@ EdgeRunner/
 │   ├── debug.slurm                   debug seulement : le pipeline d'un essai en quelques minutes
 │   ├── report.slurm                  rapport visuel d'un run sur 1 A40 ($DS/runs/<job_id>/report)
 │   ├── check_frozen.sh                vérification des fichiers d'évaluation et des labels
+│   ├── check_rules.py                 commandes des skills que les règles allow ne couvrent pas
 │   ├── check_protocol.py              clés de protocole d'un essai et patches de son score
 │   ├── wait_wave.sh                   attente et états finaux d'une liste de jobs
 │   ├── trial_snapshot.py              archive d'un commit, de ses sous-modules et de sa config
@@ -532,6 +533,10 @@ Le script s'arrête avec la marche à suivre s'il manque `claude`, l'env conda d
     un dossier de confiance ; sinon, la boucle s'arrête dès le premier appel.
   - `program.md` doit exister : le script le vérifie avant d'ouvrir la session. À la fin de la
     boucle, la fenêtre tmux reste ouverte avec son code de sortie, jusqu'à `Entrée`.
+  - **Règles d'autorisation :** avant d'ouvrir la session, `sbatch/check_rules.py` vérifie que
+    les règles `allow` de `.claude/settings.json` couvrent chaque commande des blocs `bash` des
+    skills, redirections comprises. Sinon, il liste les règles à ajouter, et la boucle ne démarre
+    pas : en `dontAsk`, la première commande refusée arrêterait la vague, et la nuit avec elle.
   - Chaque appel lance une vague ou reprend celle en cours : l'état vit dans git, dans
     `results.tsv` et dans Slurm. Un appel peut donc se terminer pendant que ses jobs tournent.
   - **Fin de nuit :** `AUTORESEARCH_HOURS` la fixe à partir du lancement, `AUTORESEARCH_UNTIL` à

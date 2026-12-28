@@ -22,6 +22,8 @@
 # workspace: run claude here once and accept the trust dialog. A call that reports an untrusted
 # workspace stops the loop, since dontAsk would then deny every command.
 # bypassPermissions is refused: it would run every command, not only those of the allow list.
+# In dontAsk mode, the loop starts only if the allow rules cover every command of the skills
+# (sbatch/check_rules.py): a denied command stops the wave, and the night with it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -42,6 +44,9 @@ command -v claude >/dev/null || die "claude not found in PATH"
 python -c 'import sys; sys.exit(sys.version_info < (3, 12))' 2>/dev/null ||
   die "python is not the 3.12 of the conda env: conda activate \$CONDA_ENV"
 [ "$mode" != bypassPermissions ] || die "bypassPermissions runs any command, not only the allowed ones: refused"
+if [ "$mode" = dontAsk ]; then
+  python sbatch/check_rules.py >/dev/null || die "missing allow rules, listed above"
+fi
 seconds() {  # hours (decimal) -> whole seconds, or nothing when not a number
   awk -v h="$1" 'BEGIN { if (h !~ /^[0-9]+([.][0-9]+)?$/) exit 1; printf "%d", h * 3600 }'
 }
