@@ -1,5 +1,12 @@
 # Journal
 
+## 2026-12-28
+
+- Vague 004 lancée, six essais de 20 000 pas au commit 49e2ce5. À la graine 43, contre 11230 : perte des masques × 5
+  (11852) et Dice (11853). À la graine 42, contre 11207 : les deux ensemble (11854), perte des masques × 20 (11855),
+  ombres (11856), ombres et perte des masques × 5 (11857). Prévue le 25 au soir, elle a attendu un accès au store.
+  Le nœud DEL2212S026, au GPU en panne, est exclu. Scores à relever.
+
 ## 2026-12-25
 
 - Vague 004 arrêtée, à lancer sur le budget de la nuit du 25 au 26. Six essais au commit 49e2ce5 : perte des masques × 5
