@@ -20,3 +20,4 @@
 - [Vague 003, Perte masque × 5, job 11672](11672.json)
 - [Causes des routes manquées, Dice des routes, job 11665](diagnostic-11665.json)
 - [Causes des routes manquées, Perte masque × 5, job 11672](diagnostic-11672.json)
+- [Vague 004, perte masque × 5, graine 43, job 11852](11852.json)

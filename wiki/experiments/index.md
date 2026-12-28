@@ -12,3 +12,4 @@
 - [Vague 003, essai 3 : Dice et LR de l'encodeur × 3](003-3-dice-encodeur.md)
 - [Vague 003, essai 5 : Dice et carrefours × 4](003-5-dice-carrefours.md)
 - [Vague 003, essai 6 : perte des masques × 5](003-6-masque-5.md)
+- [Vague 004, essai 4 : perte des masques × 5, graine 43](004-4-masque-5-graine-43.md)

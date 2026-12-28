@@ -3,7 +3,7 @@ type: Experiment
 title: "Vague 003, essai 6 : perte des masques × 5"
 description: "Perte des masques multipliée par 5. Précision, rappel et AP route montent ensemble."
 tags: [perte, masque, vague-003]
-generated: {by: anthropic/claude-code, at: "2026-12-25T02:35:03+01:00"}
+generated: {by: anthropic/claude-code, at: "2026-12-28T15:36:27+01:00"}
 sources:
   - id: m11672
     title: "metrics.json du job 11672"
@@ -41,7 +41,7 @@ Empreinte de la config : `deacd6ea0991efa42c5ce1ba753ca27684d513e5146295ecacd08c
   seulement bougé.
 - La topologie ne perd rien : son F1 passe de 0,9490 à 0,9525, alors que son poids relatif est divisé par 5.
 - Explication probable, non vérifiée : la topologie, presque résolue, dominait le gradient de l'encodeur partagé.
-- À confirmer à la graine 43, et à encadrer par un poids de 20 (vague 004).
+- Confirmé à la [graine 43](004-4-masque-5-graine-43.md). Reste à encadrer par un poids de 20 (vague 004).
 
 [La perte des masques est sous-pondérée](../findings/perte-masques.md), [Poids de la perte des masques](../techniques/poids-masques.md)
 

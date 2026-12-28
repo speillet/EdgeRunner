@@ -6,6 +6,8 @@
   (11852) et Dice (11853). À la graine 42, contre 11207 : les deux ensemble (11854), perte des masques × 20 (11855),
   ombres (11856), ombres et perte des masques × 5 (11857). Prévue le 25 au soir, elle a attendu un accès au store.
   Le nœud DEL2212S026, au GPU en panne, est exclu. Scores à relever.
+- Premier score de la vague 004 : la [perte des masques × 5 à la graine 43](experiments/004-4-masque-5-graine-43.md) donne
+  0,8446, soit +0,0295 sur 11230. Gain confirmé. Décision : candidate à la fusion, une fois la vague complète.
 
 ## 2026-12-25
 
