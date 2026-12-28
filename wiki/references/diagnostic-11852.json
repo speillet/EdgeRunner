@@ -1,0 +1,143 @@
+{
+  "checkpoint": "/mnt/stores/store-DAI/pocs/datasets/road_graph_extractor/runs/11852/last.ckpt",
+  "steps": 20000,
+  "patches": 1000,
+  "tolerance_m": 5.0,
+  "road_threshold": 0.5,
+  "road_ap": 0.7260911325453316,
+  "road_precision_at_recall": {
+    "0.3": 0.9067,
+    "0.4": 0.8709,
+    "0.5": 0.8234,
+    "0.55": 0.7946,
+    "0.6": 0.7602,
+    "0.65": 0.7215,
+    "0.7": 0.6717,
+    "0.75": 0.6186,
+    "0.8": 0.5385
+  },
+  "all": {
+    "pixels": 1631510,
+    "found": 0.772,
+    "mask": 0.1896,
+    "node": 0.0017,
+    "edge": 0.0367
+  },
+  "by_nature": {
+    "Route à 1 chaussée": {
+      "pixels": 1015496,
+      "found": 0.9095,
+      "mask": 0.0533,
+      "node": 0.002,
+      "edge": 0.0352
+    },
+    "Chemin": {
+      "pixels": 333588,
+      "found": 0.4016,
+      "mask": 0.5748,
+      "node": 0.0011,
+      "edge": 0.0225
+    },
+    "Route empierrée": {
+      "pixels": 226008,
+      "found": 0.6871,
+      "mask": 0.2726,
+      "node": 0.0013,
+      "edge": 0.039
+    },
+    "Type autoroutier": {
+      "pixels": 28219,
+      "found": 0.891,
+      "mask": 0.0023,
+      "node": 0.0003,
+      "edge": 0.1063
+    },
+    "Route à 2 chaussées": {
+      "pixels": 19115,
+      "found": 0.7595,
+      "mask": 0.0452,
+      "node": 0.0008,
+      "edge": 0.1945
+    },
+    "Bretelle": {
+      "pixels": 4876,
+      "found": 0.8329,
+      "mask": 0.0172,
+      "node": 0.0012,
+      "edge": 0.1487
+    },
+    "Sentier": {
+      "pixels": 2038,
+      "found": 0.5991,
+      "mask": 0.3273,
+      "node": 0.0083,
+      "edge": 0.0653
+    },
+    "Rond-point": {
+      "pixels": 2034,
+      "found": 0.8068,
+      "mask": 0.0462,
+      "node": 0.0069,
+      "edge": 0.1401
+    },
+    "unknown": {
+      "pixels": 136,
+      "found": 0.4485,
+      "mask": 0.4265,
+      "node": 0.0,
+      "edge": 0.125
+    }
+  },
+  "by_brightness": {
+    "0-40": {
+      "pixels": 2864,
+      "found": 0.5101,
+      "mask": 0.4571,
+      "node": 0.0,
+      "edge": 0.0328
+    },
+    "40-60": {
+      "pixels": 106527,
+      "found": 0.4796,
+      "mask": 0.4889,
+      "node": 0.0009,
+      "edge": 0.0306
+    },
+    "60-80": {
+      "pixels": 267756,
+      "found": 0.5699,
+      "mask": 0.3968,
+      "node": 0.0013,
+      "edge": 0.032
+    },
+    "80-100": {
+      "pixels": 247616,
+      "found": 0.6811,
+      "mask": 0.2853,
+      "node": 0.0015,
+      "edge": 0.0321
+    },
+    "100-130": {
+      "pixels": 431697,
+      "found": 0.8583,
+      "mask": 0.1015,
+      "node": 0.0019,
+      "edge": 0.0383
+    },
+    "130-256": {
+      "pixels": 575050,
+      "found": 0.8959,
+      "mask": 0.0612,
+      "node": 0.0019,
+      "edge": 0.041
+    }
+  },
+  "mask_missed_peak_probability": {
+    "0.0-0.05": 0.3678,
+    "0.05-0.1": 0.1065,
+    "0.1-0.2": 0.1564,
+    "0.2-0.3": 0.1366,
+    "0.3-0.4": 0.1165,
+    "0.4-0.5": 0.1161
+  }
+}

@@ -17,6 +17,12 @@ sources:
   - id: m11207
     title: "metrics.json du job 11207"
     resource: ../references/11207.json
+  - id: d11230
+    title: "diagnose.json du job 11230"
+    resource: ../references/diagnostic-11230.json
+  - id: d11852
+    title: "diagnose.json du job 11852"
+    resource: ../references/diagnostic-11852.json
 x-ar-trials: 1
 x-ar-job: "11852"
 x-ar-commit: 49e2ce5357bc27083f721542cedcfb809d00fbf9
@@ -47,6 +53,22 @@ x-ar-commit: 49e2ce5357bc27083f721542cedcfb809d00fbf9
 - Précision, rappel et AP route montent ensemble aux deux graines.
 - L'effet se répète à peu de chose près : les deux essais donnent 0,8440 et 0,8446.
 
+Diagnostic à la même graine : [^d11230] [^d11852]
+
+| Précision du masque au rappel de | 0,5 | 0,6 | 0,7 | 0,8 |
+| --- | ---: | ---: | ---: | ---: |
+| Témoin (11230) | 0,782 | 0,705 | 0,598 | 0,452 |
+| Perte masque × 5 (11852) | 0,823 | 0,760 | 0,672 | 0,538 |
+
+| Part retrouvée | Témoin (11230) | Perte masque × 5 (11852) |
+| --- | ---: | ---: |
+| Route à 1 chaussée | 89,0 % | 91,0 % |
+| Chemin | 31,3 % | 40,2 % |
+| Route empierrée | 62,7 % | 68,7 % |
+| Type autoroutier | 90,2 % | 89,1 % |
+| Niveau de gris 40-60 | 40,7 % | 48,0 % |
+| Niveau de gris 130-256 | 88,7 % | 89,6 % |
+
 [Poids de la perte des masques](../techniques/poids-masques.md),
 [La perte des masques est sous-pondérée](../findings/perte-masques.md)
 
@@ -54,3 +76,5 @@ x-ar-commit: 49e2ce5357bc27083f721542cedcfb809d00fbf9
 [^m11230]: [metrics.json du job 11230](../references/11230.json)
 [^m11672]: [metrics.json du job 11672](../references/11672.json)
 [^m11207]: [metrics.json du job 11207](../references/11207.json)
+[^d11230]: [diagnose.json du job 11230](../references/diagnostic-11230.json)
+[^d11852]: [diagnose.json du job 11852](../references/diagnostic-11852.json)
